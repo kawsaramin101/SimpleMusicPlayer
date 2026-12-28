@@ -1,140 +1,311 @@
 package com.simplemusicplayer.ui.state
 
+import android.app.Application
 import androidx.compose.runtime.Immutable
-import androidx.lifecycle.ViewModel
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.simplemusicplayer.SimpleMusicApp
 import com.simplemusicplayer.data.model.Playlist
 import com.simplemusicplayer.data.model.Song
+import com.simplemusicplayer.playback.PlaybackState
+import com.simplemusicplayer.playback.RepeatMode
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 @Immutable
 data class MusicPlayerUiState(
+    val hasAudioPermission: Boolean = false,
+    val isLoadingSongs: Boolean = false,
     val songs: List<Song> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
+    val selectedPlaylistId: Long? = null,
     val currentSong: Song? = null,
     val isPlaying: Boolean = false,
-    val progressFraction: Float = 0.28f,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val progressFraction: Float = 0f,
+    val shuffleEnabled: Boolean = false,
+    val repeatMode: RepeatMode = RepeatMode.OFF,
     val isPlayerExpanded: Boolean = false,
+    val songPendingPlaylistAdd: Song? = null,
+    val playlistPendingRename: Playlist? = null,
+    val showCreatePlaylistDialog: Boolean = false,
+    val snackbarMessage: String? = null,
+) {
+    val selectedPlaylist: Playlist?
+        get() = selectedPlaylistId?.let { id -> playlists.firstOrNull { it.id == id } }
+
+    fun songsForPlaylist(playlist: Playlist): List<Song> {
+        if (playlist.songIds.isEmpty() || songs.isEmpty()) return emptyList()
+        val byId = songs.associateBy { it.id }
+        return playlist.songIds.mapNotNull { byId[it] }
+    }
+}
+
+private data class LocalUiOverlayState(
+    val hasAudioPermission: Boolean = false,
+    val isLoadingSongs: Boolean = false,
+    val selectedPlaylistId: Long? = null,
+    val isPlayerExpanded: Boolean = false,
+    val songPendingPlaylistAdd: Song? = null,
+    val playlistPendingRename: Playlist? = null,
+    val showCreatePlaylistDialog: Boolean = false,
+    val snackbarMessage: String? = null,
+    val fallbackCurrentSong: Song? = null,
 )
 
-class MusicPlayerViewModel : ViewModel() {
+class MusicPlayerViewModel(
+    application: Application,
+) : AndroidViewModel(application) {
 
-    private val initialSongs = sampleSongs().sortedByDescending { it.dateAddedEpochSec }
+    private val app = application as SimpleMusicApp
+    private val scanner = app.mediaStoreScanner
+    private val playlistRepository = app.playlistRepository
+    private val playbackController = app.playbackController
 
-    private val _uiState = MutableStateFlow(
+    private val songsFlow = MutableStateFlow<List<Song>>(emptyList())
+    private val overlayFlow = MutableStateFlow(LocalUiOverlayState())
+    private var scanJob: Job? = null
+
+    val uiState: StateFlow<MusicPlayerUiState> = combine(
+        songsFlow,
+        playlistRepository.playlists,
+        playbackController.state,
+        overlayFlow,
+    ) { songs, playlists, playback: PlaybackState, overlay ->
+        val activeSong = playback.currentSongId
+            ?.let { activeId -> songs.firstOrNull { it.id == activeId } }
+            ?: overlay.fallbackCurrentSong
+
+        val effectiveDuration = playback.durationMs
+            .takeIf { it > 0L }
+            ?: activeSong?.durationMs
+            ?: 0L
+
+        val progress = if (effectiveDuration > 0L) {
+            (playback.positionMs.toFloat() / effectiveDuration.toFloat()).coerceIn(0f, 1f)
+        } else {
+            0f
+        }
+
         MusicPlayerUiState(
-            songs = initialSongs,
-            playlists = samplePlaylists(),
-            currentSong = initialSongs.firstOrNull(),
-            isPlaying = false,
+            hasAudioPermission = overlay.hasAudioPermission,
+            isLoadingSongs = overlay.isLoadingSongs,
+            songs = songs,
+            playlists = playlists,
+            selectedPlaylistId = overlay.selectedPlaylistId,
+            currentSong = activeSong,
+            isPlaying = playback.isPlaying,
+            positionMs = playback.positionMs,
+            durationMs = effectiveDuration,
+            progressFraction = progress,
+            shuffleEnabled = playback.shuffleEnabled,
+            repeatMode = playback.repeatMode,
+            isPlayerExpanded = overlay.isPlayerExpanded && activeSong != null,
+            songPendingPlaylistAdd = overlay.songPendingPlaylistAdd,
+            playlistPendingRename = overlay.playlistPendingRename,
+            showCreatePlaylistDialog = overlay.showCreatePlaylistDialog,
+            snackbarMessage = overlay.snackbarMessage,
         )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = MusicPlayerUiState(),
     )
-    val uiState: StateFlow<MusicPlayerUiState> = _uiState.asStateFlow()
 
-    fun selectSong(song: Song) {
-        _uiState.update { state ->
-            state.copy(
-                currentSong = song,
-                isPlaying = true,
-                progressFraction = 0f,
-            )
+    init {
+        viewModelScope.launch {
+            playlistRepository.loadInitial()
         }
     }
 
-    fun togglePlayPause() {
-        _uiState.update { state ->
-            if (state.currentSong == null && state.songs.isNotEmpty()) {
-                state.copy(currentSong = state.songs.first(), isPlaying = true)
-            } else {
-                state.copy(isPlaying = !state.isPlaying)
+    fun onPermissionStatusChanged(granted: Boolean) {
+        val wasGranted = overlayFlow.value.hasAudioPermission
+        overlayFlow.update {
+            it.copy(
+                hasAudioPermission = granted,
+                isLoadingSongs = granted && songsFlow.value.isEmpty(),
+            )
+        }
+        if (granted && (!wasGranted || scanJob == null)) {
+            startObservingSongs()
+        }
+    }
+
+    private fun startObservingSongs() {
+        scanJob?.cancel()
+        scanJob = viewModelScope.launch {
+            scanner.observeSongs().collect { scannedSongs ->
+                songsFlow.value = scannedSongs
+                overlayFlow.update { it.copy(isLoadingSongs = false) }
             }
         }
     }
 
-    fun skipNext() {
-        _uiState.update { state ->
-            val songs = state.songs
-            if (songs.isEmpty()) return@update state
-            val currentIndex = songs.indexOfFirst { it.id == state.currentSong?.id }
-            val nextIndex = if (currentIndex == -1) 0 else (currentIndex + 1) % songs.size
-            state.copy(
-                currentSong = songs[nextIndex],
-                isPlaying = true,
-                progressFraction = 0f,
-            )
+    fun playSongFromAllSongs(song: Song) {
+        val allSongs = songsFlow.value
+        val index = allSongs.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+        overlayFlow.update { it.copy(fallbackCurrentSong = song) }
+        playbackController.playQueue(songs = allSongs, startIndex = index, shuffle = false)
+    }
+
+    fun playPlaylist(playlist: Playlist, startSong: Song? = null, shuffle: Boolean = false) {
+        val playlistSongs = uiState.value.songsForPlaylist(playlist)
+        if (playlistSongs.isEmpty()) {
+            showMessage("This playlist has no songs yet")
+            return
         }
+        val startIndex = if (startSong != null) {
+            playlistSongs.indexOfFirst { it.id == startSong.id }.coerceAtLeast(0)
+        } else {
+            0
+        }
+        overlayFlow.update { it.copy(fallbackCurrentSong = playlistSongs[startIndex]) }
+        playbackController.playQueue(songs = playlistSongs, startIndex = startIndex, shuffle = shuffle)
+    }
+
+    fun togglePlayPause() {
+        val state = uiState.value
+        if (state.currentSong == null && state.songs.isNotEmpty()) {
+            playSongFromAllSongs(state.songs.first())
+        } else {
+            playbackController.togglePlayPause()
+        }
+    }
+
+    fun skipNext() {
+        playbackController.skipNext()
     }
 
     fun skipPrevious() {
-        _uiState.update { state ->
-            val songs = state.songs
-            if (songs.isEmpty()) return@update state
-            val currentIndex = songs.indexOfFirst { it.id == state.currentSong?.id }
-            val prevIndex = if (currentIndex <= 0) songs.lastIndex else currentIndex - 1
-            state.copy(
-                currentSong = songs[prevIndex],
-                isPlaying = true,
-                progressFraction = 0f,
-            )
-        }
+        playbackController.skipPrevious()
     }
 
-    fun seekTo(fraction: Float) {
-        _uiState.update { it.copy(progressFraction = fraction.coerceIn(0f, 1f)) }
+    fun seekToFraction(fraction: Float) {
+        playbackController.seekToFraction(fraction)
+    }
+
+    fun toggleShuffle() {
+        playbackController.toggleShuffle()
+    }
+
+    fun cycleRepeatMode() {
+        playbackController.cycleRepeatMode()
     }
 
     fun setPlayerExpanded(expanded: Boolean) {
-        _uiState.update { it.copy(isPlayerExpanded = expanded) }
+        overlayFlow.update { it.copy(isPlayerExpanded = expanded) }
     }
 
-    private fun sampleSongs(): List<Song> = listOf(
-        Song(
-            id = 1L,
-            title = "Midnight Skyline",
-            artist = "Nova Echo",
-            album = "Neon Drift",
-            durationMs = 214_000L,
-            dateAddedEpochSec = 1_767_000_000L,
-        ),
-        Song(
-            id = 2L,
-            title = "Velvet Horizon",
-            artist = "Luna Park",
-            album = "Afterglow",
-            durationMs = 198_000L,
-            dateAddedEpochSec = 1_766_900_000L,
-        ),
-        Song(
-            id = 3L,
-            title = "Sunlit Courtyard",
-            artist = "Kairo",
-            album = "Warm Static",
-            durationMs = 242_000L,
-            dateAddedEpochSec = 1_766_800_000L,
-        ),
-        Song(
-            id = 4L,
-            title = "Paper Planes & Rain",
-            artist = "Mira Sol",
-            album = "Quiet Mornings",
-            durationMs = 185_000L,
-            dateAddedEpochSec = 1_766_700_000L,
-        ),
-        Song(
-            id = 5L,
-            title = "Electric Bloom",
-            artist = "Sora Waves",
-            album = "Chromatic",
-            durationMs = 231_000L,
-            dateAddedEpochSec = 1_766_600_000L,
-        ),
-    )
+    fun openPlaylist(playlist: Playlist) {
+        overlayFlow.update { it.copy(selectedPlaylistId = playlist.id) }
+    }
 
-    private fun samplePlaylists(): List<Playlist> = listOf(
-        Playlist(id = 1L, name = "Recently Added", songCount = 5, updatedAtEpochSec = 1_767_000_000L),
-        Playlist(id = 2L, name = "Late Night Drive", songCount = 12, updatedAtEpochSec = 1_766_500_000L),
-        Playlist(id = 3L, name = "Focus Flow", songCount = 8, updatedAtEpochSec = 1_766_200_000L),
-    )
+    fun closePlaylistDetail() {
+        overlayFlow.update { it.copy(selectedPlaylistId = null) }
+    }
+
+    fun openAddToPlaylistSheet(song: Song) {
+        overlayFlow.update { it.copy(songPendingPlaylistAdd = song) }
+    }
+
+    fun dismissAddToPlaylistSheet() {
+        overlayFlow.update { it.copy(songPendingPlaylistAdd = null) }
+    }
+
+    fun openCreatePlaylistDialog() {
+        overlayFlow.update { it.copy(showCreatePlaylistDialog = true) }
+    }
+
+    fun dismissCreatePlaylistDialog() {
+        overlayFlow.update { it.copy(showCreatePlaylistDialog = false) }
+    }
+
+    fun openRenamePlaylistDialog(playlist: Playlist) {
+        overlayFlow.update { it.copy(playlistPendingRename = playlist) }
+    }
+
+    fun dismissRenamePlaylistDialog() {
+        overlayFlow.update { it.copy(playlistPendingRename = null) }
+    }
+
+    fun createPlaylist(name: String, initialSong: Song? = null) {
+        viewModelScope.launch {
+            val created = playlistRepository.createPlaylist(name, initialSong?.id)
+            overlayFlow.update {
+                it.copy(
+                    showCreatePlaylistDialog = false,
+                    songPendingPlaylistAdd = null,
+                    snackbarMessage = created?.let { pl ->
+                        if (initialSong != null) {
+                            "Created \"${pl.name}\" and added track"
+                        } else {
+                            "Created playlist \"${pl.name}\""
+                        }
+                    },
+                )
+            }
+        }
+    }
+
+    fun renamePlaylist(playlistId: Long, newName: String) {
+        viewModelScope.launch {
+            playlistRepository.renamePlaylist(playlistId, newName)
+            overlayFlow.update {
+                it.copy(
+                    playlistPendingRename = null,
+                    snackbarMessage = "Playlist renamed",
+                )
+            }
+        }
+    }
+
+    fun deletePlaylist(playlist: Playlist) {
+        viewModelScope.launch {
+            playlistRepository.deletePlaylist(playlist.id)
+            overlayFlow.update {
+                it.copy(
+                    selectedPlaylistId = if (it.selectedPlaylistId == playlist.id) null else it.selectedPlaylistId,
+                    snackbarMessage = "Deleted \"${playlist.name}\"",
+                )
+            }
+        }
+    }
+
+    fun addSongToPlaylist(playlist: Playlist, song: Song) {
+        viewModelScope.launch {
+            val added = playlistRepository.addSongToPlaylist(playlist.id, song.id)
+            overlayFlow.update {
+                it.copy(
+                    songPendingPlaylistAdd = null,
+                    snackbarMessage = if (added) {
+                        "Added to \"${playlist.name}\""
+                    } else {
+                        "Already in \"${playlist.name}\""
+                    },
+                )
+            }
+        }
+    }
+
+    fun removeSongFromPlaylist(playlist: Playlist, song: Song) {
+        viewModelScope.launch {
+            playlistRepository.removeSongFromPlaylist(playlist.id, song.id)
+            showMessage("Removed from \"${playlist.name}\"")
+        }
+    }
+
+    fun clearSnackbar() {
+        overlayFlow.update { it.copy(snackbarMessage = null) }
+    }
+
+    private fun showMessage(message: String) {
+        overlayFlow.update { it.copy(snackbarMessage = message) }
+    }
 }

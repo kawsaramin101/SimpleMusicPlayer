@@ -1,20 +1,21 @@
 package com.simplemusicplayer.ui.components
 
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
@@ -27,12 +28,18 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.simplemusicplayer.data.model.Song
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -41,10 +48,15 @@ fun ExpressiveMiniPlayer(
     isPlaying: Boolean,
     progress: Float,
     onTogglePlayPause: () -> Unit,
+    onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
     onExpandClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val coroutineScope = rememberCoroutineScope()
+    val swipeOffsetX = remember { Animatable(0f) }
+    val spatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
+
     // Expressive shape morph: rounded square when playing, circular pill when paused
     val playButtonCorner by animateDpAsState(
         targetValue = if (isPlaying) 14.dp else 24.dp,
@@ -55,6 +67,33 @@ fun ExpressiveMiniPlayer(
     Surface(
         modifier = modifier
             .fillMaxWidth()
+            .offset { IntOffset(swipeOffsetX.value.roundToInt(), 0) }
+            .pointerInput(song.id) {
+                detectHorizontalDragGestures(
+                    onDragEnd = {
+                        val finalOffset = swipeOffsetX.value
+                        coroutineScope.launch {
+                            if (finalOffset < -110f) {
+                                onSkipNext()
+                            } else if (finalOffset > 110f) {
+                                onSkipPrevious()
+                            }
+                            swipeOffsetX.animateTo(0f, animationSpec = spatialSpec)
+                        }
+                    },
+                    onDragCancel = {
+                        coroutineScope.launch {
+                            swipeOffsetX.animateTo(0f, animationSpec = spatialSpec)
+                        }
+                    },
+                    onHorizontalDrag = { _, dragAmount ->
+                        coroutineScope.launch {
+                            val clamped = (swipeOffsetX.value + dragAmount * 0.65f).coerceIn(-160f, 160f)
+                            swipeOffsetX.snapTo(clamped)
+                        }
+                    },
+                )
+            }
             .clip(RoundedCornerShape(28.dp))
             .clickable(onClick = onExpandClick),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -69,19 +108,14 @@ fun ExpressiveMiniPlayer(
                     .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(46.dp)
-                        .clip(RoundedCornerShape(16.dp))
-                        .background(MaterialTheme.colorScheme.primaryContainer),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.MusicNote,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                }
+                AlbumArtwork(
+                    albumArtUri = song.albumArtUri,
+                    contentDescription = song.album,
+                    modifier = Modifier.size(46.dp),
+                    shape = RoundedCornerShape(16.dp),
+                    containerColor = MaterialTheme.colorScheme.primaryContainer,
+                    iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
 
                 Spacer(modifier = Modifier.width(12.dp))
 

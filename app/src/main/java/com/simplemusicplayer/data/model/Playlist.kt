@@ -6,6 +6,9 @@ import androidx.compose.runtime.Immutable
 data class Playlist(
     val id: Long,
     val name: String,
-    val songCount: Int,
+    val songIds: List<Long> = emptyList(),
     val updatedAtEpochSec: Long,
-)
+) {
+    val songCount: Int
+        get() = songIds.size
+}

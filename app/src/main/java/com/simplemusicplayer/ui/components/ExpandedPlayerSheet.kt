@@ -1,7 +1,10 @@
 package com.simplemusicplayer.ui.components
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,15 +15,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
-import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Repeat
+import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -33,34 +40,100 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.simplemusicplayer.data.model.Song
+import com.simplemusicplayer.playback.RepeatMode
+import kotlinx.coroutines.launch
+import java.util.Locale
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ExpandedPlayerSheet(
     song: Song,
     isPlaying: Boolean,
+    positionMs: Long,
+    durationMs: Long,
     progress: Float,
+    shuffleEnabled: Boolean,
+    repeatMode: RepeatMode,
     onSeek: (Float) -> Unit,
     onTogglePlayPause: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    onAddToPlaylist: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    BackHandler(onBack = onDismiss)
+
+    val coroutineScope = rememberCoroutineScope()
+    val dragOffsetY = remember { Animatable(0f) }
+    val spatialSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
+
     val playCorner by animateDpAsState(
         targetValue = if (isPlaying) 22.dp else 40.dp,
         animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
         label = "expanded_play_corner",
     )
 
+    val artworkScale by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0.92f,
+        animationSpec = MaterialTheme.motionScheme.defaultSpatialSpec(),
+        label = "artwork_scale",
+    )
+
+    var isScrubbing by remember { mutableStateOf(false) }
+    var scrubFraction by remember { mutableFloatStateOf(progress) }
+    val displayedFraction = if (isScrubbing) scrubFraction else progress
+    val displayedPositionMs = if (isScrubbing) {
+        (durationMs * scrubFraction).toLong()
+    } else {
+        positionMs
+    }
+
     Surface(
-        modifier = modifier.fillMaxSize(),
+        modifier = modifier
+            .fillMaxSize()
+            .offset { IntOffset(0, dragOffsetY.value.roundToInt()) }
+            .pointerInput(Unit) {
+                detectVerticalDragGestures(
+                    onDragEnd = {
+                        coroutineScope.launch {
+                            if (dragOffsetY.value > 220f) {
+                                onDismiss()
+                                dragOffsetY.snapTo(0f)
+                            } else {
+                                dragOffsetY.animateTo(0f, animationSpec = spatialSpec)
+                            }
+                        }
+                    },
+                    onDragCancel = {
+                        coroutineScope.launch {
+                            dragOffsetY.animateTo(0f, animationSpec = spatialSpec)
+                        }
+                    },
+                    onVerticalDrag = { _, dragAmount ->
+                        coroutineScope.launch {
+                            val next = (dragOffsetY.value + dragAmount).coerceAtLeast(0f)
+                            dragOffsetY.snapTo(next)
+                        }
+                    },
+                )
+            },
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(
@@ -87,28 +160,30 @@ fun ExpandedPlayerSheet(
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
-                Spacer(modifier = Modifier.size(48.dp))
+                IconButton(onClick = onAddToPlaylist) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
+                        contentDescription = "Add to playlist",
+                    )
+                }
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.weight(0.6f))
 
-            Box(
+            AlbumArtwork(
+                albumArtUri = song.albumArtUri,
+                contentDescription = song.album,
+                shape = RoundedCornerShape(36.dp),
+                containerColor = MaterialTheme.colorScheme.primaryContainer,
+                iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                iconSize = 96.dp,
                 modifier = Modifier
                     .fillMaxWidth(0.86f)
                     .aspectRatio(1f)
-                    .clip(RoundedCornerShape(36.dp))
-                    .background(MaterialTheme.colorScheme.primaryContainer),
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.MusicNote,
-                    contentDescription = null,
-                    modifier = Modifier.size(96.dp),
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
+                    .scale(artworkScale),
+            )
 
-            Spacer(modifier = Modifier.height(32.dp))
+            Spacer(modifier = Modifier.weight(0.7f))
 
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -131,21 +206,56 @@ fun ExpandedPlayerSheet(
                 )
             }
 
-            Spacer(modifier = Modifier.height(24.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             Slider(
-                value = progress,
-                onValueChange = onSeek,
+                value = displayedFraction,
+                onValueChange = { value ->
+                    isScrubbing = true
+                    scrubFraction = value
+                },
+                onValueChangeFinished = {
+                    isScrubbing = false
+                    onSeek(scrubFraction)
+                },
                 modifier = Modifier.fillMaxWidth(),
             )
 
-            Spacer(modifier = Modifier.height(20.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = formatDurationMs(displayedPositionMs),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Text(
+                    text = formatDurationMs(durationMs),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(18.dp))
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                IconButton(onClick = onToggleShuffle) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shuffle,
+                        contentDescription = "Shuffle",
+                        tint = if (shuffleEnabled) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
+
                 FilledTonalIconButton(
                     onClick = onSkipPrevious,
                     modifier = Modifier.size(56.dp),
@@ -181,7 +291,33 @@ fun ExpandedPlayerSheet(
                         contentDescription = "Next track",
                     )
                 }
+
+                IconButton(onClick = onCycleRepeat) {
+                    val repeatIcon = if (repeatMode == RepeatMode.ONE) {
+                        Icons.Rounded.RepeatOne
+                    } else {
+                        Icons.Rounded.Repeat
+                    }
+                    Icon(
+                        imageVector = repeatIcon,
+                        contentDescription = "Repeat mode",
+                        tint = if (repeatMode != RepeatMode.OFF) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                    )
+                }
             }
+
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
+}
+
+private fun formatDurationMs(ms: Long): String {
+    val totalSeconds = (ms / 1000L).coerceAtLeast(0L)
+    val minutes = totalSeconds / 60L
+    val seconds = totalSeconds % 60L
+    return String.format(Locale.getDefault(), "%d:%02d", minutes, seconds)
 }
