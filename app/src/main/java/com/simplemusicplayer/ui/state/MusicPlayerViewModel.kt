@@ -197,6 +197,14 @@ class MusicPlayerViewModel(
         playbackController.seekToFraction(fraction)
     }
 
+    fun rewind5Seconds() {
+        playbackController.seekBy(-5_000L)
+    }
+
+    fun forward5Seconds() {
+        playbackController.seekBy(5_000L)
+    }
+
     fun toggleShuffle() {
         playbackController.toggleShuffle()
     }

@@ -206,7 +206,7 @@ fun HomeScreen(
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding()
                     .padding(
-                        bottom = if (uiState.currentSong != null) 96.dp else 16.dp,
+                        bottom = if (uiState.currentSong != null) 152.dp else 16.dp,
                         start = 16.dp,
                         end = 16.dp,
                     ),
@@ -232,8 +232,12 @@ fun HomeScreen(
                     ExpressiveMiniPlayer(
                         song = activeSong,
                         isPlaying = uiState.isPlaying,
+                        positionMs = uiState.positionMs,
+                        durationMs = uiState.durationMs,
                         progress = uiState.progressFraction,
                         onTogglePlayPause = viewModel::togglePlayPause,
+                        onRewind5s = viewModel::rewind5Seconds,
+                        onForward5s = viewModel::forward5Seconds,
                         onSkipPrevious = viewModel::skipPrevious,
                         onSkipNext = viewModel::skipNext,
                         onExpandClick = { viewModel.setPlayerExpanded(true) },
@@ -264,6 +268,8 @@ fun HomeScreen(
                         repeatMode = uiState.repeatMode,
                         onSeek = viewModel::seekToFraction,
                         onTogglePlayPause = viewModel::togglePlayPause,
+                        onRewind5s = viewModel::rewind5Seconds,
+                        onForward5s = viewModel::forward5Seconds,
                         onSkipPrevious = viewModel::skipPrevious,
                         onSkipNext = viewModel::skipNext,
                         onToggleShuffle = viewModel::toggleShuffle,

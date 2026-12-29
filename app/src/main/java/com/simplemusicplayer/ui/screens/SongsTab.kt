@@ -86,7 +86,7 @@ fun SongsTab(
                     start = 16.dp,
                     end = 16.dp,
                     top = 12.dp,
-                    bottom = 128.dp, // Clear the floating bottom mini-player
+                    bottom = 176.dp, // Clear the floating bottom playbar
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {

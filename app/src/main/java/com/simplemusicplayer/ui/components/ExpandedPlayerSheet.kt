@@ -22,11 +22,13 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Forward5
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Replay5
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
@@ -70,6 +72,8 @@ fun ExpandedPlayerSheet(
     repeatMode: RepeatMode,
     onSeek: (Float) -> Unit,
     onTogglePlayPause: () -> Unit,
+    onRewind5s: () -> Unit,
+    onForward5s: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
     onToggleShuffle: () -> Unit,
@@ -239,30 +243,31 @@ fun ExpandedPlayerSheet(
 
             Spacer(modifier = Modifier.height(18.dp))
 
+            // Primary 5-button transport row: Prev | -5s | Play/Pause | +5s | Next
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                IconButton(onClick = onToggleShuffle) {
-                    Icon(
-                        imageVector = Icons.Rounded.Shuffle,
-                        contentDescription = "Shuffle",
-                        tint = if (shuffleEnabled) {
-                            MaterialTheme.colorScheme.primary
-                        } else {
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        },
-                    )
-                }
-
-                FilledTonalIconButton(
+                IconButton(
                     onClick = onSkipPrevious,
-                    modifier = Modifier.size(56.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
                         contentDescription = "Previous track",
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+
+                FilledTonalIconButton(
+                    onClick = onRewind5s,
+                    modifier = Modifier.size(52.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Replay5,
+                        contentDescription = "Back 5 seconds",
+                        modifier = Modifier.size(26.dp),
                     )
                 }
 
@@ -283,12 +288,45 @@ fun ExpandedPlayerSheet(
                 }
 
                 FilledTonalIconButton(
+                    onClick = onForward5s,
+                    modifier = Modifier.size(52.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Forward5,
+                        contentDescription = "Forward 5 seconds",
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+
+                IconButton(
                     onClick = onSkipNext,
-                    modifier = Modifier.size(56.dp),
+                    modifier = Modifier.size(48.dp),
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
                         contentDescription = "Next track",
+                        modifier = Modifier.size(30.dp),
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            // Secondary playback mode controls: Shuffle & Repeat
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onToggleShuffle) {
+                    Icon(
+                        imageVector = Icons.Rounded.Shuffle,
+                        contentDescription = "Shuffle",
+                        tint = if (shuffleEnabled) {
+                            MaterialTheme.colorScheme.primary
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
                 }
 
@@ -310,7 +348,7 @@ fun ExpandedPlayerSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(16.dp))
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 }

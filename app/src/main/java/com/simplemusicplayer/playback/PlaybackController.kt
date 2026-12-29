@@ -166,6 +166,20 @@ class PlaybackController(
         }
     }
 
+    fun seekBy(deltaMs: Long) {
+        withController { player ->
+            val duration = player.duration.takeIf { it > 0L }
+            val rawTarget = player.currentPosition + deltaMs
+            val targetMs = if (duration != null) {
+                rawTarget.coerceIn(0L, duration)
+            } else {
+                rawTarget.coerceAtLeast(0L)
+            }
+            player.seekTo(targetMs)
+            _state.update { it.copy(positionMs = targetMs) }
+        }
+    }
+
     fun toggleShuffle() {
         withController { player ->
             player.shuffleModeEnabled = !player.shuffleModeEnabled

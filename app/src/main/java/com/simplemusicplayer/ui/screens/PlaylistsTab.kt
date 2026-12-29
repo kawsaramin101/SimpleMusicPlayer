@@ -104,7 +104,7 @@ fun PlaylistsTab(
                     start = 16.dp,
                     end = 16.dp,
                     top = 16.dp,
-                    bottom = if (hasMiniPlayer) 184.dp else 104.dp,
+                    bottom = if (hasMiniPlayer) 232.dp else 104.dp,
                 ),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
@@ -142,7 +142,7 @@ fun PlaylistsTab(
                 .navigationBarsPadding()
                 .padding(
                     end = 16.dp,
-                    bottom = if (hasMiniPlayer) 98.dp else 20.dp,
+                    bottom = if (hasMiniPlayer) 152.dp else 20.dp,
                 ),
         )
     }

@@ -4,6 +4,7 @@ import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,12 +17,18 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Forward5
+import androidx.compose.material.icons.rounded.KeyboardArrowUp
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Replay5
 import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,6 +46,7 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import com.simplemusicplayer.data.model.Song
 import kotlinx.coroutines.launch
+import java.util.Locale
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -46,8 +54,12 @@ import kotlin.math.roundToInt
 fun ExpressiveMiniPlayer(
     song: Song,
     isPlaying: Boolean,
+    positionMs: Long,
+    durationMs: Long,
     progress: Float,
     onTogglePlayPause: () -> Unit,
+    onRewind5s: () -> Unit,
+    onForward5s: () -> Unit,
     onSkipPrevious: () -> Unit,
     onSkipNext: () -> Unit,
     onExpandClick: () -> Unit,
@@ -57,7 +69,7 @@ fun ExpressiveMiniPlayer(
     val swipeOffsetX = remember { Animatable(0f) }
     val spatialSpec = MaterialTheme.motionScheme.fastSpatialSpec<Float>()
 
-    // Expressive shape morph: rounded square when playing, circular pill when paused
+    // Expressive shape morph: rounded square when playing, pill when paused
     val playButtonCorner by animateDpAsState(
         targetValue = if (isPlaying) 14.dp else 24.dp,
         animationSpec = MaterialTheme.motionScheme.fastSpatialSpec(),
@@ -94,25 +106,26 @@ fun ExpressiveMiniPlayer(
                     },
                 )
             }
-            .clip(RoundedCornerShape(28.dp))
-            .clickable(onClick = onExpandClick),
+            .clip(RoundedCornerShape(28.dp)),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
         tonalElevation = 6.dp,
-        shadowElevation = 8.dp,
+        shadowElevation = 10.dp,
         shape = RoundedCornerShape(28.dp),
     ) {
-        Column {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Top info bar (tap to expand into full Now Playing sheet)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(start = 12.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
+                    .clickable(onClick = onExpandClick)
+                    .padding(start = 12.dp, end = 12.dp, top = 10.dp, bottom = 8.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 AlbumArtwork(
                     albumArtUri = song.albumArtUri,
                     contentDescription = song.album,
-                    modifier = Modifier.size(46.dp),
-                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.size(44.dp),
+                    shape = RoundedCornerShape(14.dp),
                     containerColor = MaterialTheme.colorScheme.primaryContainer,
                     iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
@@ -136,41 +149,123 @@ fun ExpressiveMiniPlayer(
                     )
                 }
 
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Text(
+                    text = "${formatCompactTime(positionMs)} / ${formatCompactTime(durationMs)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                Spacer(modifier = Modifier.width(4.dp))
+
+                Icon(
+                    imageVector = Icons.Rounded.KeyboardArrowUp,
+                    contentDescription = "Expand player",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+
+            // Progress track
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
+                    .height(3.5.dp)
+                    .clip(RoundedCornerShape(2.dp)),
+                color = MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+            )
+
+            // 5-button expressive transport bar: Prev | -5s | Play/Pause | +5s | Next
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 10.dp, vertical = 8.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(
+                    onClick = onSkipPrevious,
+                    modifier = Modifier.size(44.dp),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.SkipPrevious,
+                        contentDescription = "Previous song",
+                        tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(26.dp),
+                    )
+                }
+
+                FilledTonalIconButton(
+                    onClick = onRewind5s,
+                    modifier = Modifier.size(42.dp),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Replay5,
+                        contentDescription = "Back 5 seconds",
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+
                 Surface(
                     onClick = onTogglePlayPause,
                     shape = RoundedCornerShape(playButtonCorner),
                     color = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.size(44.dp),
+                    modifier = Modifier
+                        .width(64.dp)
+                        .height(44.dp),
                 ) {
                     Box(contentAlignment = Alignment.Center) {
                         Icon(
                             imageVector = if (isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                             contentDescription = if (isPlaying) "Pause" else "Play",
                             tint = MaterialTheme.colorScheme.onPrimary,
+                            modifier = Modifier.size(28.dp),
                         )
                     }
                 }
 
-                IconButton(onClick = onSkipNext) {
+                FilledTonalIconButton(
+                    onClick = onForward5s,
+                    modifier = Modifier.size(42.dp),
+                    colors = IconButtonDefaults.filledTonalIconButtonColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
+                    ),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Forward5,
+                        contentDescription = "Forward 5 seconds",
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+
+                IconButton(
+                    onClick = onSkipNext,
+                    modifier = Modifier.size(44.dp),
+                ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Skip next",
+                        contentDescription = "Next song",
                         tint = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier.size(26.dp),
                     )
                 }
             }
-
-            LinearProgressIndicator(
-                progress = { progress },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 20.dp)
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(2.dp)),
-                color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.18f),
-            )
-            Spacer(modifier = Modifier.height(6.dp))
         }
     }
+}
+
+private fun formatCompactTime(ms: Long): String {
+    val totalSeconds = (ms / 1000L).coerceAtLeast(0L)
+    val minutes = totalSeconds / 60L
+    val seconds = totalSeconds % 60L
+    return String.format(Locale.getDefault(), "%d:%02d", minutes, seconds)
 }
