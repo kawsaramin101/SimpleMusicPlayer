@@ -76,7 +76,7 @@ fun SongsTab(
             CenteredStateCard(
                 icon = Icons.Rounded.LibraryMusic,
                 title = "Access your music",
-                subtitle = "Grant audio permission so Simple Music can list your local songs, newest first.",
+                subtitle = "Grant audio permission so Music Player can list your local songs, newest first.",
                 actionLabel = "Allow Audio Access",
                 onAction = onRequestPermission,
                 modifier = modifier,

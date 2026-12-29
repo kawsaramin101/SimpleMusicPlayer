@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Simple Music</string>
+    <string name="app_name">Music Player</string>
     <string name="tab_songs">Songs</string>
     <string name="tab_playlists">Playlists</string>
     <string name="newest_first_hint">Newest first</string>
