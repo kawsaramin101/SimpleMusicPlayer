@@ -2,6 +2,7 @@ package com.simplemusicplayer.ui.components
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -107,9 +108,14 @@ fun ExpressiveMiniPlayer(
                 )
             }
             .clip(RoundedCornerShape(28.dp)),
-        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        color = MaterialTheme.colorScheme.secondaryContainer,
+        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
         tonalElevation = 6.dp,
-        shadowElevation = 10.dp,
+        shadowElevation = 12.dp,
+        border = BorderStroke(
+            width = 1.dp,
+            color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.16f),
+        ),
         shape = RoundedCornerShape(28.dp),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -126,8 +132,8 @@ fun ExpressiveMiniPlayer(
                     contentDescription = song.album,
                     modifier = Modifier.size(44.dp),
                     shape = RoundedCornerShape(14.dp),
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    iconTint = MaterialTheme.colorScheme.onPrimaryContainer,
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
+                    iconTint = MaterialTheme.colorScheme.onSecondaryContainer,
                 )
 
                 Spacer(modifier = Modifier.width(12.dp))
@@ -136,14 +142,14 @@ fun ExpressiveMiniPlayer(
                     Text(
                         text = song.title,
                         style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     Text(
                         text = song.artist,
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -154,7 +160,7 @@ fun ExpressiveMiniPlayer(
                 Text(
                     text = "${formatCompactTime(positionMs)} / ${formatCompactTime(durationMs)}",
                     style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
                 )
 
                 Spacer(modifier = Modifier.width(4.dp))
@@ -162,7 +168,7 @@ fun ExpressiveMiniPlayer(
                 Icon(
                     imageVector = Icons.Rounded.KeyboardArrowUp,
                     contentDescription = "Expand player",
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.78f),
                     modifier = Modifier.size(20.dp),
                 )
             }
@@ -176,7 +182,7 @@ fun ExpressiveMiniPlayer(
                     .height(3.5.dp)
                     .clip(RoundedCornerShape(2.dp)),
                 color = MaterialTheme.colorScheme.primary,
-                trackColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.16f),
+                trackColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.18f),
             )
 
             // 5-button expressive transport bar: Prev | -5s | Play/Pause | +5s | Next
@@ -194,7 +200,7 @@ fun ExpressiveMiniPlayer(
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
                         contentDescription = "Previous song",
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.size(26.dp),
                     )
                 }
@@ -203,8 +209,8 @@ fun ExpressiveMiniPlayer(
                     onClick = onRewind5s,
                     modifier = Modifier.size(42.dp),
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        containerColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.10f),
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     ),
                 ) {
                     Icon(
@@ -236,8 +242,8 @@ fun ExpressiveMiniPlayer(
                     onClick = onForward5s,
                     modifier = Modifier.size(42.dp),
                     colors = IconButtonDefaults.filledTonalIconButtonColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
-                        contentColor = MaterialTheme.colorScheme.onSurface,
+                        containerColor = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.10f),
+                        contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
                     ),
                 ) {
                     Icon(
@@ -254,7 +260,7 @@ fun ExpressiveMiniPlayer(
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
                         contentDescription = "Next song",
-                        tint = MaterialTheme.colorScheme.onSurface,
+                        tint = MaterialTheme.colorScheme.onSecondaryContainer,
                         modifier = Modifier.size(26.dp),
                     )
                 }

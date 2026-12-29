@@ -12,10 +12,12 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -36,6 +38,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -211,6 +215,31 @@ fun HomeScreen(
                         end = 16.dp,
                     ),
             )
+
+            // Soft bottom gradient fade behind the floating playbar so scrolling cards dissolve smoothly
+            AnimatedVisibility(
+                visible = uiState.currentSong != null && !uiState.isPlayerExpanded,
+                enter = fadeIn(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()),
+                exit = fadeOut(animationSpec = MaterialTheme.motionScheme.fastEffectsSpec()),
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .fillMaxWidth(),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(176.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colorStops = arrayOf(
+                                    0.0f to Color.Transparent,
+                                    0.45f to MaterialTheme.colorScheme.background.copy(alpha = 0.72f),
+                                    1.0f to MaterialTheme.colorScheme.background.copy(alpha = 0.96f),
+                                )
+                            )
+                        ),
+                )
+            }
 
             // Persistent floating bottom music player
             AnimatedVisibility(
