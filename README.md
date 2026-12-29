@@ -50,7 +50,7 @@ SimpleMusicPlayer/
 │   └── src/
 │       ├── main/
 │       │   ├── AndroidManifest.xml
-│       │   ├── java/com/simplemusicplayer/
+│   │   │   ├── java/com/kerneltweakers/simplemusicplayer/
 │       │   │   ├── MainActivity.kt               # Edge-to-edge Compose host
 │       │   │   ├── SimpleMusicApp.kt             # Application container
 │       │   │   ├── data/
@@ -64,7 +64,7 @@ SimpleMusicPlayer/
 │       │   │       ├── screens/                  # HomeScreen, SongsTab, PlaylistsTab, PlaylistDetailScreen
 │       │   │       └── components/               # ExpressiveMiniPlayer, ExpandedPlayerSheet, AlbumArtwork, Dialogs
 │       │   └── res/                              # App icons, strings, themes
-│       └── test/java/com/simplemusicplayer/      # Unit tests (PlaylistRepositoryTest, SongModelTest)
+│       └── test/java/com/kerneltweakers/simplemusicplayer/      # Unit tests (PlaylistRepositoryTest, SongModelTest)
 ├── gradle/
 │   ├── libs.versions.toml                        # Centralized dependency versions
 │   └── wrapper/gradle-wrapper.properties
