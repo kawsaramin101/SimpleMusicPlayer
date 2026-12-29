@@ -249,13 +249,16 @@ class PlaybackController(
     }
 
     private fun Song.toMediaItem(): MediaItem {
+        val resolvedArtworkUri = albumArtUri
+            ?.takeIf { it.isNotBlank() }
+            ?.let { Uri.parse(it) }
+            ?: AppIconFallbackBitmapLoader.FALLBACK_APP_ICON_URI
+
         val metadata = MediaMetadata.Builder()
             .setTitle(title)
             .setArtist(artist)
             .setAlbumTitle(album)
-            .apply {
-                albumArtUri?.let { setArtworkUri(Uri.parse(it)) }
-            }
+            .setArtworkUri(resolvedArtworkUri)
             .build()
 
         return MediaItem.Builder()
