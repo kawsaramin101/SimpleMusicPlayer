@@ -23,6 +23,8 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SearchOff
+import androidx.compose.material3.Button
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -50,8 +52,10 @@ import com.simplemusicplayer.ui.components.AlbumArtwork
 @Composable
 fun PlaylistsTab(
     playlists: List<Playlist>,
+    searchQuery: String,
     songsById: Map<Long, Song>,
     hasMiniPlayer: Boolean,
+    onClearSearch: () -> Unit,
     onPlaylistClick: (Playlist) -> Unit,
     onPlayPlaylistClick: (Playlist) -> Unit,
     onAddSongsToPlaylistClick: (Playlist) -> Unit,
@@ -61,7 +65,47 @@ fun PlaylistsTab(
     modifier: Modifier = Modifier,
 ) {
     Box(modifier = modifier.fillMaxSize()) {
-        if (playlists.isEmpty()) {
+        if (playlists.isEmpty() && searchQuery.isNotBlank()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 32.dp),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Surface(
+                    shape = RoundedCornerShape(28.dp),
+                    color = MaterialTheme.colorScheme.secondaryContainer,
+                    modifier = Modifier.size(72.dp),
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Rounded.SearchOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.size(34.dp),
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(18.dp))
+                Text(
+                    text = "No matching playlists",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onBackground,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "No playlists match \"${searchQuery.trim()}\".",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                )
+                Spacer(modifier = Modifier.height(20.dp))
+                Button(onClick = onClearSearch) {
+                    Text("Clear search")
+                }
+            }
+        } else if (playlists.isEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxSize()

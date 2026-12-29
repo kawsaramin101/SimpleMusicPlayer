@@ -24,6 +24,7 @@ import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -53,10 +54,13 @@ fun SongsTab(
     hasAudioPermission: Boolean,
     isLoading: Boolean,
     songs: List<Song>,
+    totalSongsCount: Int,
+    searchQuery: String,
     sortOption: SongSortOption,
     currentSongId: Long?,
     isPlaying: Boolean,
     onRequestPermission: () -> Unit,
+    onClearSearch: () -> Unit,
     onSortOptionSelected: (SongSortOption) -> Unit,
     onSongClick: (Song) -> Unit,
     onAddToPlaylistClick: (Song) -> Unit,
@@ -86,6 +90,16 @@ fun SongsTab(
             Box(modifier = modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
+        }
+        songs.isEmpty() && searchQuery.isNotBlank() -> {
+            CenteredStateCard(
+                icon = Icons.Rounded.SearchOff,
+                title = "No matching songs",
+                subtitle = "No songs match \"${searchQuery.trim()}\".",
+                actionLabel = "Clear search",
+                onAction = onClearSearch,
+                modifier = modifier,
+            )
         }
         songs.isEmpty() -> {
             CenteredStateCard(
@@ -147,7 +161,13 @@ fun SongsTab(
                         }
 
                         Text(
-                            text = if (songs.size == 1) "1 track" else "${songs.size} tracks",
+                            text = if (searchQuery.isNotBlank()) {
+                                "${songs.size} of $totalSongsCount"
+                            } else if (songs.size == 1) {
+                                "1 track"
+                            } else {
+                                "${songs.size} tracks"
+                            },
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

@@ -3,8 +3,10 @@ package com.simplemusicplayer.ui.screens
 import android.Manifest
 import android.content.pm.PackageManager
 import android.os.Build
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -12,18 +14,34 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledTonalIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.SnackbarHost
@@ -38,10 +56,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -99,7 +122,21 @@ fun HomeScreen(
         viewModel.clearSnackbar()
     }
 
-    val songsById = remember(uiState.songs) { uiState.songs.associateBy { it.id } }
+    val songsById = remember(uiState.allSongs) { uiState.allSongs.associateBy { it.id } }
+    val searchFocusRequester = remember { FocusRequester() }
+    val focusManager = LocalFocusManager.current
+
+    BackHandler(
+        enabled = uiState.isSearchActive && !uiState.isPlayerExpanded && uiState.selectedPlaylist == null,
+    ) {
+        viewModel.closeSearch()
+    }
+
+    LaunchedEffect(uiState.isSearchActive) {
+        if (uiState.isSearchActive) {
+            searchFocusRequester.requestFocus()
+        }
+    }
 
     Surface(
         modifier = Modifier.fillMaxSize(),
@@ -111,12 +148,106 @@ fun HomeScreen(
                     .fillMaxSize()
                     .statusBarsPadding(),
             ) {
-                Text(
-                    text = stringResource(R.string.app_name),
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    modifier = Modifier.padding(horizontal = 20.dp, vertical = 14.dp),
-                )
+                val headerEffectsSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+                AnimatedContent(
+                    targetState = uiState.isSearchActive,
+                    transitionSpec = {
+                        fadeIn(animationSpec = headerEffectsSpec) togetherWith
+                            fadeOut(animationSpec = headerEffectsSpec)
+                    },
+                    label = "home_header_search",
+                ) { searchActive ->
+                    if (searchActive) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            shape = RoundedCornerShape(28.dp),
+                            color = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(
+                                    onClick = {
+                                        focusManager.clearFocus()
+                                        viewModel.closeSearch()
+                                    },
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = "Close search",
+                                        tint = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+
+                                Box(
+                                    modifier = Modifier.weight(1f),
+                                    contentAlignment = Alignment.CenterStart,
+                                ) {
+                                    if (uiState.searchQuery.isEmpty()) {
+                                        Text(
+                                            text = "Search songs & playlists",
+                                            style = MaterialTheme.typography.bodyLarge,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    BasicTextField(
+                                        value = uiState.searchQuery,
+                                        onValueChange = viewModel::updateSearchQuery,
+                                        singleLine = true,
+                                        textStyle = MaterialTheme.typography.bodyLarge.copy(
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        ),
+                                        cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
+                                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                                        keyboardActions = KeyboardActions(
+                                            onSearch = { focusManager.clearFocus() },
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .focusRequester(searchFocusRequester),
+                                    )
+                                }
+
+                                if (uiState.searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { viewModel.updateSearchQuery("") }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Close,
+                                            contentDescription = "Clear search",
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                } else {
+                                    Spacer(modifier = Modifier.width(12.dp))
+                                }
+                            }
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 20.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(R.string.app_name),
+                                style = MaterialTheme.typography.headlineMedium,
+                                color = MaterialTheme.colorScheme.onBackground,
+                            )
+                            FilledTonalIconButton(onClick = viewModel::openSearch) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Search,
+                                    contentDescription = "Search",
+                                )
+                            }
+                        }
+                    }
+                }
 
                 PrimaryTabRow(
                     selectedTabIndex = pagerState.currentPage,
@@ -151,18 +282,23 @@ fun HomeScreen(
                             hasAudioPermission = uiState.hasAudioPermission,
                             isLoading = uiState.isLoadingSongs,
                             songs = uiState.songs,
+                            totalSongsCount = uiState.allSongs.size,
+                            searchQuery = uiState.searchQuery,
                             sortOption = uiState.sortOption,
                             currentSongId = uiState.currentSong?.id,
                             isPlaying = uiState.isPlaying,
                             onRequestPermission = { permissionLauncher.launch(audioPermission) },
+                            onClearSearch = { viewModel.updateSearchQuery("") },
                             onSortOptionSelected = viewModel::setSortOption,
                             onSongClick = viewModel::playSongFromAllSongs,
                             onAddToPlaylistClick = viewModel::openAddToPlaylistSheet,
                         )
                         HomeTab.PLAYLISTS -> PlaylistsTab(
                             playlists = uiState.playlists,
+                            searchQuery = uiState.searchQuery,
                             songsById = songsById,
                             hasMiniPlayer = uiState.currentSong != null,
+                            onClearSearch = { viewModel.updateSearchQuery("") },
                             onPlaylistClick = viewModel::openPlaylist,
                             onPlayPlaylistClick = { playlist -> viewModel.playPlaylist(playlist) },
                             onAddSongsToPlaylistClick = viewModel::openAddSongsToPlaylistPicker,
@@ -336,7 +472,7 @@ fun HomeScreen(
     uiState.songPendingPlaylistAdd?.let { song ->
         AddToPlaylistBottomSheet(
             song = song,
-            playlists = uiState.playlists,
+            playlists = uiState.allPlaylists,
             onSelectPlaylist = { playlist -> viewModel.addSongToPlaylist(playlist, song) },
             onCreatePlaylistWithSong = { name -> viewModel.createPlaylist(name, initialSong = song) },
             onDismiss = viewModel::dismissAddToPlaylistSheet,
@@ -346,7 +482,7 @@ fun HomeScreen(
     uiState.playlistPendingSongPicker?.let { playlist ->
         AddSongsToPlaylistSheet(
             playlist = playlist,
-            allSongs = uiState.songs,
+            allSongs = uiState.allSongs,
             onConfirmAdd = { songIds -> viewModel.addSongsToPlaylist(playlist, songIds) },
             onDismiss = viewModel::dismissAddSongsToPlaylistPicker,
         )

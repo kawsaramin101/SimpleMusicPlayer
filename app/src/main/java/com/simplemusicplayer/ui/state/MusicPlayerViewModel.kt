@@ -25,9 +25,13 @@ import kotlinx.coroutines.launch
 data class MusicPlayerUiState(
     val hasAudioPermission: Boolean = false,
     val isLoadingSongs: Boolean = false,
+    val allSongs: List<Song> = emptyList(),
     val songs: List<Song> = emptyList(),
     val sortOption: SongSortOption = SongSortOption.DEFAULT,
+    val allPlaylists: List<Playlist> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
+    val isSearchActive: Boolean = false,
+    val searchQuery: String = "",
     val selectedPlaylistId: Long? = null,
     val currentSong: Song? = null,
     val isPlaying: Boolean = false,
@@ -44,15 +48,34 @@ data class MusicPlayerUiState(
     val snackbarMessage: String? = null,
 ) {
     val selectedPlaylist: Playlist?
-        get() = selectedPlaylistId?.let { id -> playlists.firstOrNull { it.id == id } }
+        get() = selectedPlaylistId?.let { id -> allPlaylists.firstOrNull { it.id == id } }
 
     val playlistPendingSongPicker: Playlist?
-        get() = playlistPendingSongPickerId?.let { id -> playlists.firstOrNull { it.id == id } }
+        get() = playlistPendingSongPickerId?.let { id -> allPlaylists.firstOrNull { it.id == id } }
 
     fun songsForPlaylist(playlist: Playlist): List<Song> {
-        if (playlist.songIds.isEmpty() || songs.isEmpty()) return emptyList()
-        val byId = songs.associateBy { it.id }
+        val library = allSongs.ifEmpty { songs }
+        if (playlist.songIds.isEmpty() || library.isEmpty()) return emptyList()
+        val byId = library.associateBy { it.id }
         return playlist.songIds.mapNotNull { byId[it] }
+    }
+}
+
+fun filterSongs(songs: List<Song>, query: String): List<Song> {
+    val trimmed = query.trim()
+    if (trimmed.isEmpty()) return songs
+    return songs.filter { song ->
+        song.title.contains(trimmed, ignoreCase = true) ||
+            song.artist.contains(trimmed, ignoreCase = true) ||
+            song.album.contains(trimmed, ignoreCase = true)
+    }
+}
+
+fun filterPlaylists(playlists: List<Playlist>, query: String): List<Playlist> {
+    val trimmed = query.trim()
+    if (trimmed.isEmpty()) return playlists
+    return playlists.filter { playlist ->
+        playlist.name.contains(trimmed, ignoreCase = true)
     }
 }
 
@@ -60,6 +83,8 @@ private data class LocalUiOverlayState(
     val hasAudioPermission: Boolean = false,
     val isLoadingSongs: Boolean = false,
     val sortOption: SongSortOption = SongSortOption.DEFAULT,
+    val isSearchActive: Boolean = false,
+    val searchQuery: String = "",
     val selectedPlaylistId: Long? = null,
     val isPlayerExpanded: Boolean = false,
     val songPendingPlaylistAdd: Song? = null,
@@ -93,10 +118,13 @@ class MusicPlayerViewModel(
         playlistRepository.playlists,
         playbackController.state,
         overlayFlow,
-    ) { rawSongs, playlists, playback: PlaybackState, overlay ->
-        val songs = rawSongs.sortedByOption(overlay.sortOption)
+    ) { rawSongs, rawPlaylists, playback: PlaybackState, overlay ->
+        val sortedSongs = rawSongs.sortedByOption(overlay.sortOption)
+        val filteredSongs = filterSongs(sortedSongs, overlay.searchQuery)
+        val filteredPlaylists = filterPlaylists(rawPlaylists, overlay.searchQuery)
+
         val activeSong = playback.currentSongId
-            ?.let { activeId -> songs.firstOrNull { it.id == activeId } }
+            ?.let { activeId -> sortedSongs.firstOrNull { it.id == activeId } }
             ?: overlay.fallbackCurrentSong
 
         val effectiveDuration = playback.durationMs
@@ -113,9 +141,13 @@ class MusicPlayerViewModel(
         MusicPlayerUiState(
             hasAudioPermission = overlay.hasAudioPermission,
             isLoadingSongs = overlay.isLoadingSongs,
-            songs = songs,
+            allSongs = sortedSongs,
+            songs = filteredSongs,
             sortOption = overlay.sortOption,
-            playlists = playlists,
+            allPlaylists = rawPlaylists,
+            playlists = filteredPlaylists,
+            isSearchActive = overlay.isSearchActive,
+            searchQuery = overlay.searchQuery,
             selectedPlaylistId = overlay.selectedPlaylistId,
             currentSong = activeSong,
             isPlaying = playback.isPlaying,
@@ -166,16 +198,28 @@ class MusicPlayerViewModel(
         }
     }
 
+    fun openSearch() {
+        overlayFlow.update { it.copy(isSearchActive = true) }
+    }
+
+    fun closeSearch() {
+        overlayFlow.update { it.copy(isSearchActive = false, searchQuery = "") }
+    }
+
+    fun updateSearchQuery(query: String) {
+        overlayFlow.update { it.copy(searchQuery = query) }
+    }
+
     fun setSortOption(option: SongSortOption) {
         prefs.edit().putString(KEY_SORT_OPTION, option.name).apply()
         overlayFlow.update { it.copy(sortOption = option) }
     }
 
     fun playSongFromAllSongs(song: Song) {
-        val allSongs = uiState.value.songs
-        val index = allSongs.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
+        val library = uiState.value.allSongs
+        val index = library.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
         overlayFlow.update { it.copy(fallbackCurrentSong = song) }
-        playbackController.playQueue(songs = allSongs, startIndex = index, shuffle = false)
+        playbackController.playQueue(songs = library, startIndex = index, shuffle = false)
     }
 
     fun playPlaylist(playlist: Playlist, startSong: Song? = null, shuffle: Boolean = false) {
@@ -195,8 +239,8 @@ class MusicPlayerViewModel(
 
     fun togglePlayPause() {
         val state = uiState.value
-        if (state.currentSong == null && state.songs.isNotEmpty()) {
-            playSongFromAllSongs(state.songs.first())
+        if (state.currentSong == null && state.allSongs.isNotEmpty()) {
+            playSongFromAllSongs(state.allSongs.first())
         } else {
             playbackController.togglePlayPause()
         }

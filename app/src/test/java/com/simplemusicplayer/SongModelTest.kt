@@ -5,6 +5,8 @@ import com.simplemusicplayer.data.model.Song
 import com.simplemusicplayer.data.model.SongSortOption
 import com.simplemusicplayer.data.model.sortedByOption
 import com.simplemusicplayer.ui.state.MusicPlayerUiState
+import com.simplemusicplayer.ui.state.filterPlaylists
+import com.simplemusicplayer.ui.state.filterSongs
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -80,5 +82,23 @@ class SongModelTest {
             listOf(2L, 1L, 3L),
             sampleSongs.sortedByOption(SongSortOption.DURATION_ASC).map { it.id },
         )
+    }
+
+    @Test
+    fun filterSongsMatchesTitleArtistAndAlbumCaseInsensitively() {
+        assertEquals(listOf(1L, 2L, 3L), filterSongs(sampleSongs, "  ").map { it.id })
+        assertEquals(listOf(2L), filterSongs(sampleSongs, "ALP").map { it.id })
+        assertEquals(listOf(1L), filterSongs(sampleSongs, "zara").map { it.id })
+        assertEquals(listOf(3L), filterSongs(sampleSongs, "forest").map { it.id })
+    }
+
+    @Test
+    fun filterPlaylistsMatchesNameCaseInsensitively() {
+        val playlists = listOf(
+            Playlist(1L, "Late Night Drive", emptyList(), 10L),
+            Playlist(2L, "Focus Flow", emptyList(), 20L),
+        )
+        assertEquals(listOf(1L, 2L), filterPlaylists(playlists, "").map { it.id })
+        assertEquals(listOf(1L), filterPlaylists(playlists, "night").map { it.id })
     }
 }
