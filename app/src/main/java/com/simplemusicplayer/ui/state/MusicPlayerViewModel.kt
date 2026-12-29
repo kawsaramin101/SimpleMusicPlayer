@@ -465,7 +465,7 @@ class MusicPlayerViewModel(
                     },
                     snackbarMessage = created?.let { pl ->
                         if (initialSong != null) {
-                            "Created \"${pl.name}\" and added track"
+                            "Created \"${pl.name}\" and added song"
                         } else {
                             "Created playlist \"${pl.name}\""
                         }

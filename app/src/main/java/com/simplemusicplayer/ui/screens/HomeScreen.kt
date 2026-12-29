@@ -692,24 +692,35 @@ private fun shareSongAudio(context: Context, song: Song) {
 }
 
 private fun openSongFolderInFileManager(context: Context, song: Song): Boolean {
-    val relativePath = song.folderPath
+    val relativeFolder = song.folderPath
+        .removePrefix("/storage/emulated/0/")
+        .removePrefix("/storage/emulated/0")
+        .trim('/')
+    val relativeFile = song.formattedFilePath()
         .removePrefix("/storage/emulated/0/")
         .removePrefix("/storage/emulated/0")
         .trim('/')
 
-    val docUri = DocumentsContract.buildDocumentUri(
+    val folderDocUri = DocumentsContract.buildDocumentUri(
         "com.android.externalstorage.documents",
-        "primary:$relativePath",
+        "primary:$relativeFolder",
+    )
+    val fileDocUri = DocumentsContract.buildDocumentUri(
+        "com.android.externalstorage.documents",
+        "primary:$relativeFile",
     )
 
+    // Avoid FLAG_ACTIVITY_NEW_TASK so pressing Back returns directly to Music Player.
     val candidateIntents = listOf(
         Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(docUri, DocumentsContract.Document.MIME_TYPE_DIR)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            setDataAndType(folderDocUri, DocumentsContract.Document.MIME_TYPE_DIR)
+            putExtra(DocumentsContract.EXTRA_INITIAL_URI, fileDocUri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         },
         Intent(Intent.ACTION_VIEW).apply {
-            setDataAndType(docUri, "resource/folder")
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+            setDataAndType(folderDocUri, "resource/folder")
+            putExtra(DocumentsContract.EXTRA_INITIAL_URI, fileDocUri)
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
         },
         Intent(Intent.ACTION_VIEW).apply {
             val rootUri = DocumentsContract.buildDocumentUri(
@@ -717,7 +728,7 @@ private fun openSongFolderInFileManager(context: Context, song: Song): Boolean {
                 "primary:",
             )
             setDataAndType(rootUri, DocumentsContract.Document.MIME_TYPE_DIR)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            putExtra(DocumentsContract.EXTRA_INITIAL_URI, fileDocUri)
         },
     )
 

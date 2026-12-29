@@ -164,9 +164,9 @@ fun SongsTab(
                             text = if (searchQuery.isNotBlank()) {
                                 "${songs.size} of $totalSongsCount"
                             } else if (songs.size == 1) {
-                                "1 track"
+                                "1 song"
                             } else {
-                                "${songs.size} tracks"
+                                "${songs.size} songs"
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

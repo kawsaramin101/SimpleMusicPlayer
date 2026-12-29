@@ -255,7 +255,7 @@ fun ExpandedPlayerSheet(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipPrevious,
-                        contentDescription = "Previous track",
+                        contentDescription = "Previous song",
                         modifier = Modifier.size(30.dp),
                     )
                 }
@@ -304,7 +304,7 @@ fun ExpandedPlayerSheet(
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.SkipNext,
-                        contentDescription = "Next track",
+                        contentDescription = "Next song",
                         modifier = Modifier.size(30.dp),
                     )
                 }

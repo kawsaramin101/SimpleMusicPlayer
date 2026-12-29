@@ -123,7 +123,7 @@ class MediaStoreScanner(
                 songs.add(
                     Song(
                         id = id,
-                        title = rawTitle.ifEmpty { displayName.substringBeforeLast('.').ifEmpty { "Unknown Track" } },
+                        title = rawTitle.ifEmpty { displayName.substringBeforeLast('.').ifEmpty { "Unknown Song" } },
                         artist = if (rawArtist.isEmpty() || rawArtist == "<unknown>") "Unknown Artist" else rawArtist,
                         album = if (rawAlbum.isEmpty() || rawAlbum == "<unknown>") "Unknown Album" else rawAlbum,
                         durationMs = durationMs,

@@ -135,7 +135,7 @@ fun PlaylistsTab(
                 )
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Tap New Playlist to organize your favorite tracks.",
+                    text = "Tap New Playlist to organize your favorite songs.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
