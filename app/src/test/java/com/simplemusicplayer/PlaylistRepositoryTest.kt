@@ -59,7 +59,15 @@ class PlaylistRepositoryTest {
         repository.removeSongFromPlaylist(created.id, 10L)
         assertEquals(listOf(20L, 30L, 40L), repository.playlists.value.first().songIds)
 
-        // Delete playlist
+        // Remove song across all playlists (used when permanently deleting a track)
+        val second = repository.createPlaylist("Gym", initialSongId = 30L)!!
+        repository.removeSongFromAllPlaylists(30L)
+        val byId = repository.playlists.value.associateBy { it.id }
+        assertEquals(listOf(20L, 40L), byId[created.id]?.songIds)
+        assertTrue(byId[second.id]?.songIds?.isEmpty() == true)
+
+        // Delete playlists
+        repository.deletePlaylist(second.id)
         repository.deletePlaylist(created.id)
         assertTrue(repository.playlists.value.isEmpty())
         assertTrue(storage.saved.isEmpty())

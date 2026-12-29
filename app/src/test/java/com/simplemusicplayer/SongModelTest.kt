@@ -101,4 +101,25 @@ class SongModelTest {
         assertEquals(listOf(1L, 2L), filterPlaylists(playlists, "").map { it.id })
         assertEquals(listOf(1L), filterPlaylists(playlists, "night").map { it.id })
     }
+
+    @Test
+    fun songFormatsFileSizeAndAudioFormat() {
+        val song = Song(
+            id = 10L,
+            title = "Demo",
+            artist = "Artist",
+            album = "Album",
+            durationMs = 60_000L,
+            dateAddedEpochSec = 1_700_000_000L,
+            displayName = "demo_track.mp3",
+            sizeBytes = 5L * 1024L * 1024L,
+            mimeType = "audio/mpeg",
+        )
+        assertEquals("5.00 MB", song.formattedFileSize())
+        assertEquals("MP3 (audio/mpeg)", song.formattedFormat())
+
+        val smallSong = song.copy(displayName = "", sizeBytes = 512L * 1024L, mimeType = "")
+        assertEquals("512 KB", smallSong.formattedFileSize())
+        assertEquals("Unknown", smallSong.formattedFormat())
+    }
 }

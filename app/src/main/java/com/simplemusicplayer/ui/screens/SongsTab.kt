@@ -19,10 +19,10 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.automirrored.rounded.Sort
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Button
@@ -63,7 +63,7 @@ fun SongsTab(
     onClearSearch: () -> Unit,
     onSortOptionSelected: (SongSortOption) -> Unit,
     onSongClick: (Song) -> Unit,
-    onAddToPlaylistClick: (Song) -> Unit,
+    onSongOptionsClick: (Song) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     var showSortSheet by remember { mutableStateOf(false) }
@@ -184,7 +184,7 @@ fun SongsTab(
                         isCurrent = song.id == currentSongId,
                         isPlaying = song.id == currentSongId && isPlaying,
                         onClick = { onSongClick(song) },
-                        onAddToPlaylistClick = { onAddToPlaylistClick(song) },
+                        onOptionsClick = { onSongOptionsClick(song) },
                         modifier = Modifier.animateItem(),
                     )
                 }
@@ -210,7 +210,7 @@ private fun SongRow(
     isCurrent: Boolean,
     isPlaying: Boolean,
     onClick: () -> Unit,
-    onAddToPlaylistClick: () -> Unit,
+    onOptionsClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val containerColor by animateColorAsState(
@@ -281,10 +281,10 @@ private fun SongRow(
                 )
             }
 
-            IconButton(onClick = onAddToPlaylistClick) {
+            IconButton(onClick = onOptionsClick) {
                 Icon(
-                    imageVector = Icons.AutoMirrored.Rounded.PlaylistAdd,
-                    contentDescription = "Add to playlist",
+                    imageVector = Icons.Rounded.MoreVert,
+                    contentDescription = "Song options",
                     tint = if (isCurrent) {
                         MaterialTheme.colorScheme.onPrimaryContainer
                     } else {

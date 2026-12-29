@@ -106,6 +106,22 @@ class PlaylistRepository(
         }
     }
 
+    suspend fun removeSongFromAllPlaylists(songId: Long) {
+        mutate { current ->
+            val updated = current.map { playlist ->
+                if (songId in playlist.songIds) {
+                    playlist.copy(
+                        songIds = playlist.songIds.filterNot { it == songId },
+                        updatedAtEpochSec = nowEpochSec(),
+                    )
+                } else {
+                    playlist
+                }
+            }
+            Unit to updated
+        }
+    }
+
     private suspend fun <T> mutate(
         transform: (List<Playlist>) -> Pair<T, List<Playlist>>,
     ): T = mutex.withLock {

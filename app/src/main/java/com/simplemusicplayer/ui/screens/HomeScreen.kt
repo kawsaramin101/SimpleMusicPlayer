@@ -1,10 +1,17 @@
 package com.simplemusicplayer.ui.screens
 
 import android.Manifest
+import android.app.Activity
+import android.app.RecoverableSecurityException
+import android.content.Context
+import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
+import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -37,23 +44,30 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -70,13 +84,20 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.simplemusicplayer.R
+import com.simplemusicplayer.data.model.Song
 import com.simplemusicplayer.ui.components.AddSongsToPlaylistSheet
 import com.simplemusicplayer.ui.components.AddToPlaylistBottomSheet
+import com.simplemusicplayer.ui.components.DeleteSongConfirmationDialog
 import com.simplemusicplayer.ui.components.ExpandedPlayerSheet
 import com.simplemusicplayer.ui.components.ExpressiveMiniPlayer
+import com.simplemusicplayer.ui.components.HiddenSongsBottomSheet
 import com.simplemusicplayer.ui.components.PlaylistNameDialog
+import com.simplemusicplayer.ui.components.SongFileDetailsDialog
+import com.simplemusicplayer.ui.components.SongOptionsBottomSheet
 import com.simplemusicplayer.ui.state.MusicPlayerViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 private enum class HomeTab(val labelRes: Int) {
     SONGS(R.string.tab_songs),
@@ -116,10 +137,96 @@ fun HomeScreen(
         }
     }
 
-    LaunchedEffect(uiState.snackbarMessage) {
+    var pendingSystemDeleteSong by remember { mutableStateOf<Song?>(null) }
+    var headerMenuExpanded by remember { mutableStateOf(false) }
+
+    val deleteSenderLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult(),
+    ) { result ->
+        val targetSong = pendingSystemDeleteSong
+        pendingSystemDeleteSong = null
+        if (targetSong == null) return@rememberLauncherForActivityResult
+
+        if (result.resultCode == Activity.RESULT_OK) {
+            if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+                coroutineScope.launch {
+                    val deleted = withContext(Dispatchers.IO) {
+                        runCatching {
+                            context.contentResolver.delete(Uri.parse(targetSong.contentUri), null, null) > 0
+                        }.getOrDefault(false)
+                    }
+                    if (deleted) {
+                        viewModel.onSongDeleted(targetSong)
+                    } else {
+                        viewModel.onSongDeleteFailed()
+                    }
+                }
+            } else {
+                viewModel.onSongDeleted(targetSong)
+            }
+        } else {
+            viewModel.dismissDeleteConfirm()
+        }
+    }
+
+    fun performDeviceDelete(song: Song) {
+        val uri = Uri.parse(song.contentUri)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            runCatching {
+                val intentSender = MediaStore.createDeleteRequest(
+                    context.contentResolver,
+                    listOf(uri),
+                ).intentSender
+                pendingSystemDeleteSong = song
+                deleteSenderLauncher.launch(IntentSenderRequest.Builder(intentSender).build())
+            }.onFailure {
+                viewModel.onSongDeleteFailed()
+            }
+        } else {
+            coroutineScope.launch {
+                val outcome = withContext(Dispatchers.IO) {
+                    try {
+                        val rows = context.contentResolver.delete(uri, null, null)
+                        if (rows > 0) DeleteOutcome.Deleted else DeleteOutcome.Failed
+                    } catch (securityEx: SecurityException) {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                            securityEx is RecoverableSecurityException
+                        ) {
+                            DeleteOutcome.NeedsConfirmation(securityEx.userAction.actionIntent.intentSender)
+                        } else {
+                            DeleteOutcome.Failed
+                        }
+                    } catch (_: Exception) {
+                        DeleteOutcome.Failed
+                    }
+                }
+                when (outcome) {
+                    DeleteOutcome.Deleted -> viewModel.onSongDeleted(song)
+                    is DeleteOutcome.NeedsConfirmation -> {
+                        pendingSystemDeleteSong = song
+                        deleteSenderLauncher.launch(
+                            IntentSenderRequest.Builder(outcome.intentSender).build(),
+                        )
+                    }
+                    DeleteOutcome.Failed -> viewModel.onSongDeleteFailed()
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(uiState.snackbarMessage, uiState.lastHiddenSongId) {
         val message = uiState.snackbarMessage ?: return@LaunchedEffect
-        snackbarHostState.showSnackbar(message)
-        viewModel.clearSnackbar()
+        val hiddenSongId = uiState.lastHiddenSongId
+        val result = snackbarHostState.showSnackbar(
+            message = message,
+            actionLabel = if (hiddenSongId != null) "Undo" else null,
+            duration = SnackbarDuration.Short,
+        )
+        if (result == SnackbarResult.ActionPerformed && hiddenSongId != null) {
+            viewModel.unhideSong(hiddenSongId)
+        } else {
+            viewModel.clearSnackbar()
+        }
     }
 
     val songsById = remember(uiState.allSongs) { uiState.allSongs.associateBy { it.id } }
@@ -230,7 +337,7 @@ fun HomeScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(start = 20.dp, end = 14.dp, top = 10.dp, bottom = 10.dp),
+                                .padding(start = 20.dp, end = 8.dp, top = 10.dp, bottom = 10.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
@@ -239,11 +346,38 @@ fun HomeScreen(
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = MaterialTheme.colorScheme.onBackground,
                             )
-                            FilledTonalIconButton(onClick = viewModel::openSearch) {
-                                Icon(
-                                    imageVector = Icons.Rounded.Search,
-                                    contentDescription = "Search",
-                                )
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                FilledTonalIconButton(onClick = viewModel::openSearch) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Search,
+                                        contentDescription = "Search",
+                                    )
+                                }
+                                Box {
+                                    IconButton(onClick = { headerMenuExpanded = true }) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.MoreVert,
+                                            contentDescription = "More options",
+                                        )
+                                    }
+                                    DropdownMenu(
+                                        expanded = headerMenuExpanded,
+                                        onDismissRequest = { headerMenuExpanded = false },
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = {
+                                                val count = uiState.hiddenSongs.size
+                                                Text(
+                                                    if (count > 0) "Hidden songs ($count)" else "Hidden songs",
+                                                )
+                                            },
+                                            onClick = {
+                                                headerMenuExpanded = false
+                                                viewModel.openHiddenSongsSheet()
+                                            },
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -291,7 +425,7 @@ fun HomeScreen(
                             onClearSearch = { viewModel.updateSearchQuery("") },
                             onSortOptionSelected = viewModel::setSortOption,
                             onSongClick = viewModel::playSongFromAllSongs,
-                            onAddToPlaylistClick = viewModel::openAddToPlaylistSheet,
+                            onSongOptionsClick = viewModel::openSongOptions,
                         )
                         HomeTab.PLAYLISTS -> PlaylistsTab(
                             playlists = uiState.playlists,
@@ -441,7 +575,7 @@ fun HomeScreen(
                         onSkipNext = viewModel::skipNext,
                         onToggleShuffle = viewModel::toggleShuffle,
                         onCycleRepeat = viewModel::cycleRepeatMode,
-                        onAddToPlaylist = { viewModel.openAddToPlaylistSheet(activeSong) },
+                        onOpenSongOptions = { viewModel.openSongOptions(activeSong) },
                         onDismiss = { viewModel.setPlayerExpanded(false) },
                     )
                 }
@@ -486,5 +620,66 @@ fun HomeScreen(
             onConfirmAdd = { songIds -> viewModel.addSongsToPlaylist(playlist, songIds) },
             onDismiss = viewModel::dismissAddSongsToPlaylistPicker,
         )
+    }
+
+    uiState.songPendingOptions?.let { song ->
+        SongOptionsBottomSheet(
+            song = song,
+            onAddToPlaylist = { viewModel.openAddToPlaylistSheet(song) },
+            onShare = {
+                viewModel.dismissSongOptions()
+                shareSongAudio(context, song)
+            },
+            onShowDetails = { viewModel.openSongDetails(song) },
+            onHideFromApp = { viewModel.hideSong(song) },
+            onDeleteFromDevice = { viewModel.requestDeleteSong(song) },
+            onDismiss = viewModel::dismissSongOptions,
+        )
+    }
+
+    uiState.songPendingDetails?.let { song ->
+        SongFileDetailsDialog(
+            song = song,
+            onDismiss = viewModel::dismissSongDetails,
+        )
+    }
+
+    uiState.songPendingDeleteConfirm?.let { song ->
+        DeleteSongConfirmationDialog(
+            song = song,
+            onConfirmDelete = {
+                viewModel.dismissDeleteConfirm()
+                performDeviceDelete(song)
+            },
+            onDismiss = viewModel::dismissDeleteConfirm,
+        )
+    }
+
+    if (uiState.showHiddenSongsSheet) {
+        HiddenSongsBottomSheet(
+            hiddenSongs = uiState.hiddenSongs,
+            onUnhideSong = { song -> viewModel.unhideSong(song.id) },
+            onUnhideAll = viewModel::unhideAllSongs,
+            onDismiss = viewModel::dismissHiddenSongsSheet,
+        )
+    }
+}
+
+private sealed interface DeleteOutcome {
+    data object Deleted : DeleteOutcome
+    data class NeedsConfirmation(val intentSender: android.content.IntentSender) : DeleteOutcome
+    data object Failed : DeleteOutcome
+}
+
+private fun shareSongAudio(context: Context, song: Song) {
+    if (song.contentUri.isBlank()) return
+    val shareIntent = Intent(Intent.ACTION_SEND).apply {
+        type = song.mimeType.ifBlank { "audio/*" }
+        putExtra(Intent.EXTRA_STREAM, Uri.parse(song.contentUri))
+        putExtra(Intent.EXTRA_TITLE, song.title)
+        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+    runCatching {
+        context.startActivity(Intent.createChooser(shareIntent, "Share \"${song.title}\""))
     }
 }

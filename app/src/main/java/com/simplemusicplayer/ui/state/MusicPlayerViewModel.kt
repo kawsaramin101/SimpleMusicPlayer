@@ -27,6 +27,7 @@ data class MusicPlayerUiState(
     val isLoadingSongs: Boolean = false,
     val allSongs: List<Song> = emptyList(),
     val songs: List<Song> = emptyList(),
+    val hiddenSongs: List<Song> = emptyList(),
     val sortOption: SongSortOption = SongSortOption.DEFAULT,
     val allPlaylists: List<Playlist> = emptyList(),
     val playlists: List<Playlist> = emptyList(),
@@ -41,6 +42,11 @@ data class MusicPlayerUiState(
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val isPlayerExpanded: Boolean = false,
+    val songPendingOptions: Song? = null,
+    val songPendingDetails: Song? = null,
+    val songPendingDeleteConfirm: Song? = null,
+    val showHiddenSongsSheet: Boolean = false,
+    val lastHiddenSongId: Long? = null,
     val songPendingPlaylistAdd: Song? = null,
     val playlistPendingSongPickerId: Long? = null,
     val playlistPendingRename: Playlist? = null,
@@ -83,10 +89,16 @@ private data class LocalUiOverlayState(
     val hasAudioPermission: Boolean = false,
     val isLoadingSongs: Boolean = false,
     val sortOption: SongSortOption = SongSortOption.DEFAULT,
+    val hiddenSongIds: Set<Long> = emptySet(),
     val isSearchActive: Boolean = false,
     val searchQuery: String = "",
     val selectedPlaylistId: Long? = null,
     val isPlayerExpanded: Boolean = false,
+    val songPendingOptions: Song? = null,
+    val songPendingDetails: Song? = null,
+    val songPendingDeleteConfirm: Song? = null,
+    val showHiddenSongsSheet: Boolean = false,
+    val lastHiddenSongId: Long? = null,
     val songPendingPlaylistAdd: Song? = null,
     val playlistPendingSongPickerId: Long? = null,
     val playlistPendingRename: Playlist? = null,
@@ -109,6 +121,7 @@ class MusicPlayerViewModel(
     private val overlayFlow = MutableStateFlow(
         LocalUiOverlayState(
             sortOption = SongSortOption.fromNameOrDefault(prefs.getString(KEY_SORT_OPTION, null)),
+            hiddenSongIds = loadHiddenSongIds(),
         )
     )
     private var scanJob: Job? = null
@@ -119,13 +132,20 @@ class MusicPlayerViewModel(
         playbackController.state,
         overlayFlow,
     ) { rawSongs, rawPlaylists, playback: PlaybackState, overlay ->
-        val sortedSongs = rawSongs.sortedByOption(overlay.sortOption)
+        val visibleRawSongs = rawSongs.filter { it.id !in overlay.hiddenSongIds }
+        val hiddenSongs = rawSongs
+            .filter { it.id in overlay.hiddenSongIds }
+            .sortedByOption(SongSortOption.NEWEST_FIRST)
+
+        val sortedSongs = visibleRawSongs.sortedByOption(overlay.sortOption)
         val filteredSongs = filterSongs(sortedSongs, overlay.searchQuery)
         val filteredPlaylists = filterPlaylists(rawPlaylists, overlay.searchQuery)
 
         val activeSong = playback.currentSongId
             ?.let { activeId -> sortedSongs.firstOrNull { it.id == activeId } }
-            ?: overlay.fallbackCurrentSong
+            ?: overlay.fallbackCurrentSong?.takeIf { candidate ->
+                sortedSongs.any { it.id == candidate.id }
+            }
 
         val effectiveDuration = playback.durationMs
             .takeIf { it > 0L }
@@ -143,6 +163,7 @@ class MusicPlayerViewModel(
             isLoadingSongs = overlay.isLoadingSongs,
             allSongs = sortedSongs,
             songs = filteredSongs,
+            hiddenSongs = hiddenSongs,
             sortOption = overlay.sortOption,
             allPlaylists = rawPlaylists,
             playlists = filteredPlaylists,
@@ -157,6 +178,11 @@ class MusicPlayerViewModel(
             shuffleEnabled = playback.shuffleEnabled,
             repeatMode = playback.repeatMode,
             isPlayerExpanded = overlay.isPlayerExpanded && activeSong != null,
+            songPendingOptions = overlay.songPendingOptions,
+            songPendingDetails = overlay.songPendingDetails,
+            songPendingDeleteConfirm = overlay.songPendingDeleteConfirm,
+            showHiddenSongsSheet = overlay.showHiddenSongsSheet,
+            lastHiddenSongId = overlay.lastHiddenSongId,
             songPendingPlaylistAdd = overlay.songPendingPlaylistAdd,
             playlistPendingSongPickerId = overlay.playlistPendingSongPickerId,
             playlistPendingRename = overlay.playlistPendingRename,
@@ -286,8 +312,115 @@ class MusicPlayerViewModel(
         overlayFlow.update { it.copy(selectedPlaylistId = null) }
     }
 
+    fun openSongOptions(song: Song) {
+        overlayFlow.update { it.copy(songPendingOptions = song) }
+    }
+
+    fun dismissSongOptions() {
+        overlayFlow.update { it.copy(songPendingOptions = null) }
+    }
+
+    fun openSongDetails(song: Song) {
+        overlayFlow.update {
+            it.copy(songPendingOptions = null, songPendingDetails = song)
+        }
+    }
+
+    fun dismissSongDetails() {
+        overlayFlow.update { it.copy(songPendingDetails = null) }
+    }
+
+    fun requestDeleteSong(song: Song) {
+        overlayFlow.update {
+            it.copy(songPendingOptions = null, songPendingDeleteConfirm = song)
+        }
+    }
+
+    fun dismissDeleteConfirm() {
+        overlayFlow.update { it.copy(songPendingDeleteConfirm = null) }
+    }
+
+    fun openHiddenSongsSheet() {
+        overlayFlow.update { it.copy(showHiddenSongsSheet = true) }
+    }
+
+    fun dismissHiddenSongsSheet() {
+        overlayFlow.update { it.copy(showHiddenSongsSheet = false) }
+    }
+
+    fun hideSong(song: Song) {
+        val updated = overlayFlow.value.hiddenSongIds + song.id
+        saveHiddenSongIds(updated)
+        playbackController.removeSongFromQueue(song.id)
+        overlayFlow.update {
+            it.copy(
+                hiddenSongIds = updated,
+                songPendingOptions = null,
+                fallbackCurrentSong = if (it.fallbackCurrentSong?.id == song.id) null else it.fallbackCurrentSong,
+                lastHiddenSongId = song.id,
+                snackbarMessage = "Hid \"${song.title}\" from app",
+            )
+        }
+    }
+
+    fun unhideSong(songId: Long) {
+        val updated = overlayFlow.value.hiddenSongIds - songId
+        saveHiddenSongIds(updated)
+        overlayFlow.update {
+            it.copy(
+                hiddenSongIds = updated,
+                lastHiddenSongId = if (it.lastHiddenSongId == songId) null else it.lastHiddenSongId,
+                snackbarMessage = "Song restored",
+            )
+        }
+    }
+
+    fun unhideAllSongs() {
+        saveHiddenSongIds(emptySet())
+        overlayFlow.update {
+            it.copy(
+                hiddenSongIds = emptySet(),
+                showHiddenSongsSheet = false,
+                lastHiddenSongId = null,
+                snackbarMessage = "Restored all hidden songs",
+            )
+        }
+    }
+
+    fun onSongDeleted(song: Song) {
+        val updatedHidden = overlayFlow.value.hiddenSongIds - song.id
+        saveHiddenSongIds(updatedHidden)
+        playbackController.removeSongFromQueue(song.id)
+        songsFlow.update { current -> current.filterNot { it.id == song.id } }
+        viewModelScope.launch {
+            playlistRepository.removeSongFromAllPlaylists(song.id)
+        }
+        overlayFlow.update {
+            it.copy(
+                hiddenSongIds = updatedHidden,
+                songPendingDeleteConfirm = null,
+                songPendingOptions = null,
+                fallbackCurrentSong = if (it.fallbackCurrentSong?.id == song.id) null else it.fallbackCurrentSong,
+                lastHiddenSongId = null,
+                snackbarMessage = "Deleted \"${song.title}\"",
+            )
+        }
+    }
+
+    fun onSongDeleteFailed(message: String = "Could not delete file") {
+        overlayFlow.update {
+            it.copy(
+                songPendingDeleteConfirm = null,
+                lastHiddenSongId = null,
+                snackbarMessage = message,
+            )
+        }
+    }
+
     fun openAddToPlaylistSheet(song: Song) {
-        overlayFlow.update { it.copy(songPendingPlaylistAdd = song) }
+        overlayFlow.update {
+            it.copy(songPendingOptions = null, songPendingPlaylistAdd = song)
+        }
     }
 
     fun dismissAddToPlaylistSheet() {
@@ -411,15 +544,29 @@ class MusicPlayerViewModel(
     }
 
     fun clearSnackbar() {
-        overlayFlow.update { it.copy(snackbarMessage = null) }
+        overlayFlow.update { it.copy(snackbarMessage = null, lastHiddenSongId = null) }
     }
 
     private fun showMessage(message: String) {
-        overlayFlow.update { it.copy(snackbarMessage = message) }
+        overlayFlow.update { it.copy(snackbarMessage = message, lastHiddenSongId = null) }
+    }
+
+    private fun loadHiddenSongIds(): Set<Long> {
+        return prefs.getStringSet(KEY_HIDDEN_SONG_IDS, emptySet())
+            .orEmpty()
+            .mapNotNull { it.toLongOrNull() }
+            .toSet()
+    }
+
+    private fun saveHiddenSongIds(ids: Set<Long>) {
+        prefs.edit()
+            .putStringSet(KEY_HIDDEN_SONG_IDS, ids.map { it.toString() }.toSet())
+            .apply()
     }
 
     companion object {
         private const val PREFS_NAME = "simple_music_prefs"
         private const val KEY_SORT_OPTION = "song_sort_option"
+        private const val KEY_HIDDEN_SONG_IDS = "hidden_song_ids"
     }
 }
