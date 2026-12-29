@@ -34,12 +34,16 @@ data class MusicPlayerUiState(
     val repeatMode: RepeatMode = RepeatMode.OFF,
     val isPlayerExpanded: Boolean = false,
     val songPendingPlaylistAdd: Song? = null,
+    val playlistPendingSongPickerId: Long? = null,
     val playlistPendingRename: Playlist? = null,
     val showCreatePlaylistDialog: Boolean = false,
     val snackbarMessage: String? = null,
 ) {
     val selectedPlaylist: Playlist?
         get() = selectedPlaylistId?.let { id -> playlists.firstOrNull { it.id == id } }
+
+    val playlistPendingSongPicker: Playlist?
+        get() = playlistPendingSongPickerId?.let { id -> playlists.firstOrNull { it.id == id } }
 
     fun songsForPlaylist(playlist: Playlist): List<Song> {
         if (playlist.songIds.isEmpty() || songs.isEmpty()) return emptyList()
@@ -54,6 +58,7 @@ private data class LocalUiOverlayState(
     val selectedPlaylistId: Long? = null,
     val isPlayerExpanded: Boolean = false,
     val songPendingPlaylistAdd: Song? = null,
+    val playlistPendingSongPickerId: Long? = null,
     val playlistPendingRename: Playlist? = null,
     val showCreatePlaylistDialog: Boolean = false,
     val snackbarMessage: String? = null,
@@ -109,6 +114,7 @@ class MusicPlayerViewModel(
             repeatMode = playback.repeatMode,
             isPlayerExpanded = overlay.isPlayerExpanded && activeSong != null,
             songPendingPlaylistAdd = overlay.songPendingPlaylistAdd,
+            playlistPendingSongPickerId = overlay.playlistPendingSongPickerId,
             playlistPendingRename = overlay.playlistPendingRename,
             showCreatePlaylistDialog = overlay.showCreatePlaylistDialog,
             snackbarMessage = overlay.snackbarMessage,
@@ -219,6 +225,14 @@ class MusicPlayerViewModel(
         overlayFlow.update { it.copy(songPendingPlaylistAdd = null) }
     }
 
+    fun openAddSongsToPlaylistPicker(playlist: Playlist) {
+        overlayFlow.update { it.copy(playlistPendingSongPickerId = playlist.id) }
+    }
+
+    fun dismissAddSongsToPlaylistPicker() {
+        overlayFlow.update { it.copy(playlistPendingSongPickerId = null) }
+    }
+
     fun openCreatePlaylistDialog() {
         overlayFlow.update { it.copy(showCreatePlaylistDialog = true) }
     }
@@ -242,6 +256,11 @@ class MusicPlayerViewModel(
                 it.copy(
                     showCreatePlaylistDialog = false,
                     songPendingPlaylistAdd = null,
+                    selectedPlaylistId = if (initialSong == null && created != null) {
+                        created.id
+                    } else {
+                        it.selectedPlaylistId
+                    },
                     snackbarMessage = created?.let { pl ->
                         if (initialSong != null) {
                             "Created \"${pl.name}\" and added track"
@@ -272,6 +291,11 @@ class MusicPlayerViewModel(
             overlayFlow.update {
                 it.copy(
                     selectedPlaylistId = if (it.selectedPlaylistId == playlist.id) null else it.selectedPlaylistId,
+                    playlistPendingSongPickerId = if (it.playlistPendingSongPickerId == playlist.id) {
+                        null
+                    } else {
+                        it.playlistPendingSongPickerId
+                    },
                     snackbarMessage = "Deleted \"${playlist.name}\"",
                 )
             }
@@ -288,6 +312,22 @@ class MusicPlayerViewModel(
                         "Added to \"${playlist.name}\""
                     } else {
                         "Already in \"${playlist.name}\""
+                    },
+                )
+            }
+        }
+    }
+
+    fun addSongsToPlaylist(playlist: Playlist, songIds: List<Long>) {
+        viewModelScope.launch {
+            val addedCount = playlistRepository.addSongsToPlaylist(playlist.id, songIds)
+            overlayFlow.update {
+                it.copy(
+                    playlistPendingSongPickerId = null,
+                    snackbarMessage = when (addedCount) {
+                        0 -> "Selected songs are already in \"${playlist.name}\""
+                        1 -> "Added 1 song to \"${playlist.name}\""
+                        else -> "Added $addedCount songs to \"${playlist.name}\""
                     },
                 )
             }

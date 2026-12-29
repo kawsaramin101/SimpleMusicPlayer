@@ -45,6 +45,11 @@ class PlaylistRepositoryTest {
         assertTrue(repository.addSongToPlaylist(created.id, 20L))
         assertEquals(listOf(10L, 20L), repository.playlists.value.first().songIds)
 
+        // Batch adding skips duplicates and preserves order of new tracks
+        val addedCount = repository.addSongsToPlaylist(created.id, listOf(20L, 30L, 40L, 30L))
+        assertEquals(2, addedCount)
+        assertEquals(listOf(10L, 20L, 30L, 40L), repository.playlists.value.first().songIds)
+
         // Rename persists
         repository.renamePlaylist(created.id, "Night Vibes")
         assertEquals("Night Vibes", repository.playlists.value.first().name)
@@ -52,7 +57,7 @@ class PlaylistRepositoryTest {
 
         // Remove song
         repository.removeSongFromPlaylist(created.id, 10L)
-        assertEquals(listOf(20L), repository.playlists.value.first().songIds)
+        assertEquals(listOf(20L, 30L, 40L), repository.playlists.value.first().songIds)
 
         // Delete playlist
         repository.deletePlaylist(created.id)

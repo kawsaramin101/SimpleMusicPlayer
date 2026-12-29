@@ -54,6 +54,7 @@ fun PlaylistsTab(
     hasMiniPlayer: Boolean,
     onPlaylistClick: (Playlist) -> Unit,
     onPlayPlaylistClick: (Playlist) -> Unit,
+    onAddSongsToPlaylistClick: (Playlist) -> Unit,
     onCreatePlaylistClick: () -> Unit,
     onRenamePlaylistClick: (Playlist) -> Unit,
     onDeletePlaylistClick: (Playlist) -> Unit,
@@ -120,6 +121,7 @@ fun PlaylistsTab(
                         coverArtUri = coverUri,
                         onClick = { onPlaylistClick(playlist) },
                         onPlayClick = { onPlayPlaylistClick(playlist) },
+                        onAddSongsClick = { onAddSongsToPlaylistClick(playlist) },
                         onRenameClick = { onRenamePlaylistClick(playlist) },
                         onDeleteClick = { onDeletePlaylistClick(playlist) },
                         modifier = Modifier.animateItem(),
@@ -152,6 +154,7 @@ private fun PlaylistCard(
     coverArtUri: String?,
     onClick: () -> Unit,
     onPlayClick: () -> Unit,
+    onAddSongsClick: () -> Unit,
     onRenameClick: () -> Unit,
     onDeleteClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -219,6 +222,13 @@ private fun PlaylistCard(
                         contentDescription = "Play playlist",
                     )
                 }
+            } else {
+                FilledTonalIconButton(onClick = onAddSongsClick) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Add songs to playlist",
+                    )
+                }
             }
 
             Box {
@@ -232,6 +242,13 @@ private fun PlaylistCard(
                     expanded = menuExpanded,
                     onDismissRequest = { menuExpanded = false },
                 ) {
+                    DropdownMenuItem(
+                        text = { Text("Add songs") },
+                        onClick = {
+                            menuExpanded = false
+                            onAddSongsClick()
+                        },
+                    )
                     DropdownMenuItem(
                         text = { Text("Rename") },
                         onClick = {

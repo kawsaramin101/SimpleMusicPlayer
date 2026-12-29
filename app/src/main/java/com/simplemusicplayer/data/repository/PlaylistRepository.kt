@@ -62,16 +62,23 @@ class PlaylistRepository(
     }
 
     suspend fun addSongToPlaylist(playlistId: Long, songId: Long): Boolean {
+        return addSongsToPlaylist(playlistId, listOf(songId)) > 0
+    }
+
+    suspend fun addSongsToPlaylist(playlistId: Long, songIds: List<Long>): Int {
+        if (songIds.isEmpty()) return 0
         return mutate { current ->
-            var added = false
+            var addedCount = 0
             val updated = current.map { playlist ->
                 if (playlist.id == playlistId) {
-                    if (songId in playlist.songIds) {
+                    val existing = playlist.songIds.toHashSet()
+                    val toAdd = songIds.distinct().filter { it !in existing }
+                    if (toAdd.isEmpty()) {
                         playlist
                     } else {
-                        added = true
+                        addedCount = toAdd.size
                         playlist.copy(
-                            songIds = playlist.songIds + songId,
+                            songIds = playlist.songIds + toAdd,
                             updatedAtEpochSec = nowEpochSec(),
                         )
                     }
@@ -79,7 +86,7 @@ class PlaylistRepository(
                     playlist
                 }
             }
-            added to updated
+            addedCount to updated
         }
     }
 

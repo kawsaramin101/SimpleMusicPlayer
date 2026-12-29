@@ -43,6 +43,7 @@ import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.simplemusicplayer.R
+import com.simplemusicplayer.ui.components.AddSongsToPlaylistSheet
 import com.simplemusicplayer.ui.components.AddToPlaylistBottomSheet
 import com.simplemusicplayer.ui.components.ExpandedPlayerSheet
 import com.simplemusicplayer.ui.components.ExpressiveMiniPlayer
@@ -158,6 +159,7 @@ fun HomeScreen(
                             hasMiniPlayer = uiState.currentSong != null,
                             onPlaylistClick = viewModel::openPlaylist,
                             onPlayPlaylistClick = { playlist -> viewModel.playPlaylist(playlist) },
+                            onAddSongsToPlaylistClick = viewModel::openAddSongsToPlaylistPicker,
                             onCreatePlaylistClick = viewModel::openCreatePlaylistDialog,
                             onRenamePlaylistClick = viewModel::openRenamePlaylistDialog,
                             onDeletePlaylistClick = viewModel::deletePlaylist,
@@ -184,7 +186,9 @@ fun HomeScreen(
                         songs = uiState.songsForPlaylist(playlist),
                         currentSongId = uiState.currentSong?.id,
                         isPlaying = uiState.isPlaying,
+                        hasMiniPlayer = uiState.currentSong != null,
                         onBack = viewModel::closePlaylistDetail,
+                        onAddSongs = { viewModel.openAddSongsToPlaylistPicker(playlist) },
                         onPlayAll = { viewModel.playPlaylist(playlist, shuffle = false) },
                         onShuffleAll = { viewModel.playPlaylist(playlist, shuffle = true) },
                         onSongClick = { song -> viewModel.playPlaylist(playlist, startSong = song) },
@@ -299,6 +303,15 @@ fun HomeScreen(
             onSelectPlaylist = { playlist -> viewModel.addSongToPlaylist(playlist, song) },
             onCreatePlaylistWithSong = { name -> viewModel.createPlaylist(name, initialSong = song) },
             onDismiss = viewModel::dismissAddToPlaylistSheet,
+        )
+    }
+
+    uiState.playlistPendingSongPicker?.let { playlist ->
+        AddSongsToPlaylistSheet(
+            playlist = playlist,
+            allSongs = uiState.songs,
+            onConfirmAdd = { songIds -> viewModel.addSongsToPlaylist(playlist, songIds) },
+            onDismiss = viewModel::dismissAddSongsToPlaylistPicker,
         )
     }
 }
