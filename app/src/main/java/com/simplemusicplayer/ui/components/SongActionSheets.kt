@@ -21,6 +21,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.DeleteForever
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Share
@@ -189,6 +190,7 @@ private fun SongActionItem(
 @Composable
 fun SongFileDetailsDialog(
     song: Song,
+    onOpenInFileManager: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     AlertDialog(
@@ -222,6 +224,17 @@ fun SongFileDetailsDialog(
                 DetailRow("Format", song.formattedFormat())
                 DetailRow("Duration", song.formattedDuration())
                 DetailRow("Date added", song.formattedDateAdded())
+            }
+        },
+        dismissButton = {
+            FilledTonalButton(onClick = onOpenInFileManager) {
+                Icon(
+                    imageVector = Icons.Rounded.FolderOpen,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                )
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Open folder")
             }
         },
         confirmButton = {

@@ -8,6 +8,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
+import android.provider.DocumentsContract
 import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -640,6 +641,12 @@ fun HomeScreen(
     uiState.songPendingDetails?.let { song ->
         SongFileDetailsDialog(
             song = song,
+            onOpenInFileManager = {
+                viewModel.dismissSongDetails()
+                if (!openSongFolderInFileManager(context, song)) {
+                    viewModel.onSongDeleteFailed("Could not open file manager")
+                }
+            },
             onDismiss = viewModel::dismissSongDetails,
         )
     }
@@ -682,4 +689,42 @@ private fun shareSongAudio(context: Context, song: Song) {
     runCatching {
         context.startActivity(Intent.createChooser(shareIntent, "Share \"${song.title}\""))
     }
+}
+
+private fun openSongFolderInFileManager(context: Context, song: Song): Boolean {
+    val relativePath = song.folderPath
+        .removePrefix("/storage/emulated/0/")
+        .removePrefix("/storage/emulated/0")
+        .trim('/')
+
+    val docUri = DocumentsContract.buildDocumentUri(
+        "com.android.externalstorage.documents",
+        "primary:$relativePath",
+    )
+
+    val candidateIntents = listOf(
+        Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(docUri, DocumentsContract.Document.MIME_TYPE_DIR)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        },
+        Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(docUri, "resource/folder")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        },
+        Intent(Intent.ACTION_VIEW).apply {
+            val rootUri = DocumentsContract.buildDocumentUri(
+                "com.android.externalstorage.documents",
+                "primary:",
+            )
+            setDataAndType(rootUri, DocumentsContract.Document.MIME_TYPE_DIR)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        },
+    )
+
+    for (intent in candidateIntents) {
+        if (runCatching { context.startActivity(intent) }.isSuccess) {
+            return true
+        }
+    }
+    return false
 }
