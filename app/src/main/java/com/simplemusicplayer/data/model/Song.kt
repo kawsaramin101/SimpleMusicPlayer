@@ -53,4 +53,15 @@ data class Song(
             else -> "Unknown"
         }
     }
+
+    fun formattedFilePath(): String {
+        val folder = folderPath.trimEnd('/')
+        val name = displayName.trim()
+        return when {
+            folder.isNotEmpty() && name.isNotEmpty() -> "$folder/$name"
+            name.isNotEmpty() -> name
+            folder.isNotEmpty() -> folder
+            else -> "Unknown"
+        }
+    }
 }

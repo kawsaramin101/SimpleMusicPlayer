@@ -44,6 +44,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.simplemusicplayer.data.model.Song
@@ -218,23 +219,14 @@ fun SongFileDetailsDialog(
                 DetailRow("Title", song.title)
                 DetailRow("Artist", song.artist)
                 DetailRow("Album", song.album)
-                DetailRow("File name", song.displayName.ifBlank { "Unknown" })
-                DetailRow("Folder", song.folderPath.ifBlank { "Unknown" })
+                ClickableFilePathRow(
+                    path = song.formattedFilePath(),
+                    onClick = onOpenInFileManager,
+                )
                 DetailRow("Size", song.formattedFileSize())
                 DetailRow("Format", song.formattedFormat())
                 DetailRow("Duration", song.formattedDuration())
                 DetailRow("Date added", song.formattedDateAdded())
-            }
-        },
-        dismissButton = {
-            FilledTonalButton(onClick = onOpenInFileManager) {
-                Icon(
-                    imageVector = Icons.Rounded.FolderOpen,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-                Spacer(modifier = Modifier.width(6.dp))
-                Text("Open folder")
             }
         },
         confirmButton = {
@@ -243,6 +235,51 @@ fun SongFileDetailsDialog(
             }
         },
     )
+}
+
+@Composable
+private fun ClickableFilePathRow(
+    path: String,
+    onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(onClick = onClick),
+        color = MaterialTheme.colorScheme.surfaceContainerHigh,
+        shape = RoundedCornerShape(12.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "File path",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = path,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        textDecoration = TextDecoration.Underline,
+                    ),
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
+            Spacer(modifier = Modifier.width(8.dp))
+            Icon(
+                imageVector = Icons.Rounded.FolderOpen,
+                contentDescription = "Open in file manager",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp),
+            )
+        }
+    }
 }
 
 @Composable
