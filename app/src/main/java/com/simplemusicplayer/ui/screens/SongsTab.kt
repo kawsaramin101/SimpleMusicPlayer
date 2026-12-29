@@ -16,9 +16,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.automirrored.rounded.Sort
+import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.LibraryMusic
 import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Button
@@ -29,30 +32,45 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.simplemusicplayer.R
 import com.simplemusicplayer.data.model.Song
+import com.simplemusicplayer.data.model.SongSortOption
 import com.simplemusicplayer.ui.components.AlbumArtwork
+import com.simplemusicplayer.ui.components.SortSongsBottomSheet
 
 @Composable
 fun SongsTab(
     hasAudioPermission: Boolean,
     isLoading: Boolean,
     songs: List<Song>,
+    sortOption: SongSortOption,
     currentSongId: Long?,
     isPlaying: Boolean,
     onRequestPermission: () -> Unit,
+    onSortOptionSelected: (SongSortOption) -> Unit,
     onSongClick: (Song) -> Unit,
     onAddToPlaylistClick: (Song) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    var showSortSheet by remember { mutableStateOf(false) }
+    val listState = rememberLazyListState()
+
+    LaunchedEffect(sortOption) {
+        if (listState.firstVisibleItemIndex > 0) {
+            listState.animateScrollToItem(0)
+        }
+    }
+
     when {
         !hasAudioPermission -> {
             CenteredStateCard(
@@ -81,6 +99,7 @@ fun SongsTab(
         }
         else -> {
             LazyColumn(
+                state = listState,
                 modifier = modifier.fillMaxSize(),
                 contentPadding = PaddingValues(
                     start = 16.dp,
@@ -90,21 +109,45 @@ fun SongsTab(
                 ),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                item(key = "newest_header", contentType = "header") {
+                item(key = "sort_header", contentType = "header") {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 4.dp, vertical = 4.dp),
+                            .padding(horizontal = 2.dp, vertical = 2.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        Surface(
+                            onClick = { showSortSheet = true },
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.secondaryContainer,
+                            contentColor = MaterialTheme.colorScheme.onSecondaryContainer,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Rounded.Sort,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = sortOption.label,
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                                Spacer(modifier = Modifier.width(2.dp))
+                                Icon(
+                                    imageVector = Icons.Rounded.KeyboardArrowDown,
+                                    contentDescription = "Change sort order",
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
+
                         Text(
-                            text = stringResource(R.string.newest_first_hint),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                        )
-                        Text(
-                            text = "${songs.size} tracks",
+                            text = if (songs.size == 1) "1 track" else "${songs.size} tracks",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -127,6 +170,17 @@ fun SongsTab(
                 }
             }
         }
+    }
+
+    if (showSortSheet) {
+        SortSongsBottomSheet(
+            selectedOption = sortOption,
+            onSelectOption = { option ->
+                showSortSheet = false
+                onSortOptionSelected(option)
+            },
+            onDismiss = { showSortSheet = false },
+        )
     }
 }
 

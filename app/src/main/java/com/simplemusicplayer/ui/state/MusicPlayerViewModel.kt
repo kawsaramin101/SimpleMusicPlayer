@@ -1,12 +1,15 @@
 package com.simplemusicplayer.ui.state
 
 import android.app.Application
+import android.content.Context
 import androidx.compose.runtime.Immutable
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.simplemusicplayer.SimpleMusicApp
 import com.simplemusicplayer.data.model.Playlist
 import com.simplemusicplayer.data.model.Song
+import com.simplemusicplayer.data.model.SongSortOption
+import com.simplemusicplayer.data.model.sortedByOption
 import com.simplemusicplayer.playback.PlaybackState
 import com.simplemusicplayer.playback.RepeatMode
 import kotlinx.coroutines.Job
@@ -23,6 +26,7 @@ data class MusicPlayerUiState(
     val hasAudioPermission: Boolean = false,
     val isLoadingSongs: Boolean = false,
     val songs: List<Song> = emptyList(),
+    val sortOption: SongSortOption = SongSortOption.DEFAULT,
     val playlists: List<Playlist> = emptyList(),
     val selectedPlaylistId: Long? = null,
     val currentSong: Song? = null,
@@ -55,6 +59,7 @@ data class MusicPlayerUiState(
 private data class LocalUiOverlayState(
     val hasAudioPermission: Boolean = false,
     val isLoadingSongs: Boolean = false,
+    val sortOption: SongSortOption = SongSortOption.DEFAULT,
     val selectedPlaylistId: Long? = null,
     val isPlayerExpanded: Boolean = false,
     val songPendingPlaylistAdd: Song? = null,
@@ -73,9 +78,14 @@ class MusicPlayerViewModel(
     private val scanner = app.mediaStoreScanner
     private val playlistRepository = app.playlistRepository
     private val playbackController = app.playbackController
+    private val prefs = application.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
     private val songsFlow = MutableStateFlow<List<Song>>(emptyList())
-    private val overlayFlow = MutableStateFlow(LocalUiOverlayState())
+    private val overlayFlow = MutableStateFlow(
+        LocalUiOverlayState(
+            sortOption = SongSortOption.fromNameOrDefault(prefs.getString(KEY_SORT_OPTION, null)),
+        )
+    )
     private var scanJob: Job? = null
 
     val uiState: StateFlow<MusicPlayerUiState> = combine(
@@ -83,7 +93,8 @@ class MusicPlayerViewModel(
         playlistRepository.playlists,
         playbackController.state,
         overlayFlow,
-    ) { songs, playlists, playback: PlaybackState, overlay ->
+    ) { rawSongs, playlists, playback: PlaybackState, overlay ->
+        val songs = rawSongs.sortedByOption(overlay.sortOption)
         val activeSong = playback.currentSongId
             ?.let { activeId -> songs.firstOrNull { it.id == activeId } }
             ?: overlay.fallbackCurrentSong
@@ -103,6 +114,7 @@ class MusicPlayerViewModel(
             hasAudioPermission = overlay.hasAudioPermission,
             isLoadingSongs = overlay.isLoadingSongs,
             songs = songs,
+            sortOption = overlay.sortOption,
             playlists = playlists,
             selectedPlaylistId = overlay.selectedPlaylistId,
             currentSong = activeSong,
@@ -154,8 +166,13 @@ class MusicPlayerViewModel(
         }
     }
 
+    fun setSortOption(option: SongSortOption) {
+        prefs.edit().putString(KEY_SORT_OPTION, option.name).apply()
+        overlayFlow.update { it.copy(sortOption = option) }
+    }
+
     fun playSongFromAllSongs(song: Song) {
-        val allSongs = songsFlow.value
+        val allSongs = uiState.value.songs
         val index = allSongs.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
         overlayFlow.update { it.copy(fallbackCurrentSong = song) }
         playbackController.playQueue(songs = allSongs, startIndex = index, shuffle = false)
@@ -355,5 +372,10 @@ class MusicPlayerViewModel(
 
     private fun showMessage(message: String) {
         overlayFlow.update { it.copy(snackbarMessage = message) }
+    }
+
+    companion object {
+        private const val PREFS_NAME = "simple_music_prefs"
+        private const val KEY_SORT_OPTION = "song_sort_option"
     }
 }

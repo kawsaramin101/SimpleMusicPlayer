@@ -151,9 +151,11 @@ fun HomeScreen(
                             hasAudioPermission = uiState.hasAudioPermission,
                             isLoading = uiState.isLoadingSongs,
                             songs = uiState.songs,
+                            sortOption = uiState.sortOption,
                             currentSongId = uiState.currentSong?.id,
                             isPlaying = uiState.isPlaying,
                             onRequestPermission = { permissionLauncher.launch(audioPermission) },
+                            onSortOptionSelected = viewModel::setSortOption,
                             onSongClick = viewModel::playSongFromAllSongs,
                             onAddToPlaylistClick = viewModel::openAddToPlaylistSheet,
                         )
