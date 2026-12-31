@@ -543,6 +543,12 @@ class MusicPlayerViewModel(
         }
     }
 
+    fun reorderPlaylistSongs(playlist: Playlist, orderedSongIds: List<Long>) {
+        viewModelScope.launch {
+            playlistRepository.reorderSongsInPlaylist(playlist.id, orderedSongIds)
+        }
+    }
+
     fun clearSnackbar() {
         overlayFlow.update { it.copy(snackbarMessage = null, lastHiddenSongId = null) }
     }

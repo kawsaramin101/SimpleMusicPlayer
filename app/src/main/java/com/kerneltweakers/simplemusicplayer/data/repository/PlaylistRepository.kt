@@ -106,6 +106,33 @@ class PlaylistRepository(
         }
     }
 
+    suspend fun reorderSongsInPlaylist(playlistId: Long, orderedSongIds: List<Long>) {
+        if (orderedSongIds.isEmpty()) return
+        mutate { current ->
+            val updated = current.map { playlist ->
+                if (playlist.id == playlistId) {
+                    val existingSet = playlist.songIds.toHashSet()
+                    val validOrdered = orderedSongIds.distinct().filter { it in existingSet }
+                    val validSet = validOrdered.toHashSet()
+                    // Preserve any hidden/unlisted song IDs so reordering never loses them
+                    val remaining = playlist.songIds.filter { it !in validSet }
+                    val finalOrder = validOrdered + remaining
+                    if (finalOrder == playlist.songIds) {
+                        playlist
+                    } else {
+                        playlist.copy(
+                            songIds = finalOrder,
+                            updatedAtEpochSec = nowEpochSec(),
+                        )
+                    }
+                } else {
+                    playlist
+                }
+            }
+            Unit to updated
+        }
+    }
+
     suspend fun removeSongFromAllPlaylists(songId: Long) {
         mutate { current ->
             val updated = current.map { playlist ->

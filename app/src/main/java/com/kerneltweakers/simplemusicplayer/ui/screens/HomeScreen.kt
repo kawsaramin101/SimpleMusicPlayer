@@ -470,6 +470,7 @@ fun HomeScreen(
                         onShuffleAll = { viewModel.playPlaylist(playlist, shuffle = true) },
                         onSongClick = { song -> viewModel.playPlaylist(playlist, startSong = song) },
                         onRemoveSong = { song -> viewModel.removeSongFromPlaylist(playlist, song) },
+                        onReorderSongs = { orderedIds -> viewModel.reorderPlaylistSongs(playlist, orderedIds) },
                         onRenamePlaylist = { viewModel.openRenamePlaylistDialog(playlist) },
                         onDeletePlaylist = { viewModel.deletePlaylist(playlist) },
                     )

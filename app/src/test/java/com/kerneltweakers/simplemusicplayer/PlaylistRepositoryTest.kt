@@ -50,6 +50,11 @@ class PlaylistRepositoryTest {
         assertEquals(2, addedCount)
         assertEquals(listOf(10L, 20L, 30L, 40L), repository.playlists.value.first().songIds)
 
+        // Reordering updates order and preserves unlisted/hidden IDs
+        repository.reorderSongsInPlaylist(created.id, listOf(40L, 10L, 30L))
+        assertEquals(listOf(40L, 10L, 30L, 20L), repository.playlists.value.first().songIds)
+        assertEquals(listOf(40L, 10L, 30L, 20L), storage.saved.first().songIds)
+
         // Rename persists
         repository.renamePlaylist(created.id, "Night Vibes")
         assertEquals("Night Vibes", repository.playlists.value.first().name)
@@ -57,13 +62,13 @@ class PlaylistRepositoryTest {
 
         // Remove song
         repository.removeSongFromPlaylist(created.id, 10L)
-        assertEquals(listOf(20L, 30L, 40L), repository.playlists.value.first().songIds)
+        assertEquals(listOf(40L, 30L, 20L), repository.playlists.value.first().songIds)
 
         // Remove song across all playlists (used when permanently deleting a track)
         val second = repository.createPlaylist("Gym", initialSongId = 30L)!!
         repository.removeSongFromAllPlaylists(30L)
         val byId = repository.playlists.value.associateBy { it.id }
-        assertEquals(listOf(20L, 40L), byId[created.id]?.songIds)
+        assertEquals(listOf(40L, 20L), byId[created.id]?.songIds)
         assertTrue(byId[second.id]?.songIds?.isEmpty() == true)
 
         // Delete playlists

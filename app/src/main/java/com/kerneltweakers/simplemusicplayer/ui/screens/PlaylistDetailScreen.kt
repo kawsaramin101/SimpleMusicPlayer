@@ -2,7 +2,11 @@ package com.kerneltweakers.simplemusicplayer.ui.screens
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,13 +22,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DragHandle
 import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Shuffle
@@ -39,19 +45,27 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import com.kerneltweakers.simplemusicplayer.data.model.Playlist
 import com.kerneltweakers.simplemusicplayer.data.model.Song
 import com.kerneltweakers.simplemusicplayer.ui.components.AlbumArtwork
+import kotlinx.coroutines.delay
 
 @Composable
 fun PlaylistDetailScreen(
@@ -66,12 +80,52 @@ fun PlaylistDetailScreen(
     onShuffleAll: () -> Unit,
     onSongClick: (Song) -> Unit,
     onRemoveSong: (Song) -> Unit,
+    onReorderSongs: (List<Long>) -> Unit,
     onRenamePlaylist: () -> Unit,
     onDeletePlaylist: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     BackHandler(onBack = onBack)
     var menuExpanded by remember { mutableStateOf(false) }
+
+    val listState = rememberLazyListState()
+    val haptic = LocalHapticFeedback.current
+
+    var localSongs by remember(playlist.id) { mutableStateOf(songs) }
+    var draggingSongId by remember(playlist.id) { mutableStateOf<Long?>(null) }
+    var draggingOffsetY by remember(playlist.id) { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(songs, draggingSongId) {
+        if (draggingSongId == null) {
+            localSongs = songs
+        }
+    }
+
+    // Smooth auto-scroll when dragging near the top or bottom edges of the list
+    LaunchedEffect(draggingSongId) {
+        while (draggingSongId != null) {
+            val activeId = draggingSongId ?: break
+            val layoutInfo = listState.layoutInfo
+            val activeItem = layoutInfo.visibleItemsInfo.firstOrNull { it.key == activeId }
+            if (activeItem != null) {
+                val itemTop = activeItem.offset + draggingOffsetY
+                val itemBottom = itemTop + activeItem.size
+                val edgeThreshold = 120f
+                val scrollSpeed = when {
+                    itemTop < layoutInfo.viewportStartOffset + edgeThreshold -> -18f
+                    itemBottom > layoutInfo.viewportEndOffset - edgeThreshold -> 18f
+                    else -> 0f
+                }
+                if (scrollSpeed != 0f) {
+                    val consumed = listState.scrollBy(scrollSpeed)
+                    if (consumed != 0f) {
+                        draggingOffsetY += consumed
+                    }
+                }
+            }
+            delay(16L)
+        }
+    }
 
     Surface(
         modifier = modifier.fillMaxSize(),
@@ -103,7 +157,7 @@ fun PlaylistDetailScreen(
                             overflow = TextOverflow.Ellipsis,
                         )
                         Text(
-                            text = if (songs.size == 1) "1 song" else "${songs.size} songs",
+                            text = if (localSongs.size == 1) "1 song" else "${localSongs.size} songs",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -147,7 +201,7 @@ fun PlaylistDetailScreen(
                     }
                 }
 
-                if (songs.isNotEmpty()) {
+                if (localSongs.isNotEmpty()) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -175,7 +229,7 @@ fun PlaylistDetailScreen(
                     }
                 }
 
-                if (songs.isEmpty()) {
+                if (localSongs.isEmpty()) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -223,6 +277,7 @@ fun PlaylistDetailScreen(
                     }
                 } else {
                     LazyColumn(
+                        state = listState,
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             start = 16.dp,
@@ -232,32 +287,132 @@ fun PlaylistDetailScreen(
                         ),
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(items = songs, key = { it.id }) { song ->
+                        itemsIndexed(
+                            items = localSongs,
+                            key = { _, song -> song.id },
+                        ) { _, song ->
                             val isCurrent = song.id == currentSongId
+                            val isDragging = song.id == draggingSongId
+
                             val containerColor by animateColorAsState(
-                                targetValue = if (isCurrent) {
-                                    MaterialTheme.colorScheme.primaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.surfaceContainer
+                                targetValue = when {
+                                    isDragging -> MaterialTheme.colorScheme.surfaceContainerHighest
+                                    isCurrent -> MaterialTheme.colorScheme.primaryContainer
+                                    else -> MaterialTheme.colorScheme.surfaceContainer
                                 },
                                 label = "playlist_song_container",
                             )
+                            val dragScale by animateFloatAsState(
+                                targetValue = if (isDragging) 1.03f else 1f,
+                                label = "playlist_drag_scale",
+                            )
+                            val elevation by animateDpAsState(
+                                targetValue = if (isDragging) 10.dp else 0.dp,
+                                label = "playlist_drag_elevation",
+                            )
+
+                            val itemModifier = Modifier
+                                .fillMaxWidth()
+                                .zIndex(if (isDragging) 1f else 0f)
+                                .graphicsLayer {
+                                    translationY = if (isDragging) draggingOffsetY else 0f
+                                    scaleX = dragScale
+                                    scaleY = dragScale
+                                }
+                                .then(if (!isDragging) Modifier.animateItem() else Modifier)
 
                             Surface(
-                                modifier = Modifier
-                                    .fillMaxWidth()
+                                modifier = itemModifier
                                     .clip(RoundedCornerShape(20.dp))
-                                    .clickable { onSongClick(song) }
-                                    .animateItem(),
+                                    .clickable(enabled = draggingSongId == null) { onSongClick(song) },
                                 color = containerColor,
+                                shadowElevation = elevation,
                                 shape = RoundedCornerShape(20.dp),
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                                        .padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(40.dp)
+                                            .pointerInput(song.id) {
+                                                detectDragGestures(
+                                                    onDragStart = {
+                                                        draggingSongId = song.id
+                                                        draggingOffsetY = 0f
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    },
+                                                    onDragEnd = {
+                                                        val finalIds = localSongs.map { it.id }
+                                                        draggingSongId = null
+                                                        draggingOffsetY = 0f
+                                                        onReorderSongs(finalIds)
+                                                    },
+                                                    onDragCancel = {
+                                                        val finalIds = localSongs.map { it.id }
+                                                        draggingSongId = null
+                                                        draggingOffsetY = 0f
+                                                        onReorderSongs(finalIds)
+                                                    },
+                                                    onDrag = { change, dragAmount ->
+                                                        change.consume()
+                                                        draggingOffsetY += dragAmount.y
+
+                                                        val visible = listState.layoutInfo.visibleItemsInfo
+                                                        val currentInfo = visible.firstOrNull { it.key == song.id }
+                                                            ?: return@detectDragGestures
+                                                        val currentIndex = localSongs.indexOfFirst { it.id == song.id }
+                                                        if (currentIndex == -1) return@detectDragGestures
+
+                                                        val draggedCenterY =
+                                                            currentInfo.offset + currentInfo.size / 2f + draggingOffsetY
+
+                                                        if (draggingOffsetY > 0f && currentIndex < localSongs.lastIndex) {
+                                                            val nextInfo = visible.firstOrNull { it.index == currentIndex + 1 }
+                                                            if (nextInfo != null &&
+                                                                draggedCenterY > nextInfo.offset + nextInfo.size / 2f
+                                                            ) {
+                                                                localSongs = localSongs.toMutableList().apply {
+                                                                    val item = removeAt(currentIndex)
+                                                                    add(currentIndex + 1, item)
+                                                                }
+                                                                draggingOffsetY -= (nextInfo.offset - currentInfo.offset)
+                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            }
+                                                        } else if (draggingOffsetY < 0f && currentIndex > 0) {
+                                                            val prevInfo = visible.firstOrNull { it.index == currentIndex - 1 }
+                                                            if (prevInfo != null &&
+                                                                draggedCenterY < prevInfo.offset + prevInfo.size / 2f
+                                                            ) {
+                                                                localSongs = localSongs.toMutableList().apply {
+                                                                    val item = removeAt(currentIndex)
+                                                                    add(currentIndex - 1, item)
+                                                                }
+                                                                draggingOffsetY += (currentInfo.offset - prevInfo.offset)
+                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            }
+                                                        }
+                                                    },
+                                                )
+                                            },
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.DragHandle,
+                                            contentDescription = "Reorder song",
+                                            tint = if (isDragging) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
+                                            },
+                                        )
+                                    }
+
+                                    Spacer(modifier = Modifier.width(4.dp))
+
                                     AlbumArtwork(
                                         albumArtUri = song.albumArtUri,
                                         contentDescription = song.album,
@@ -296,7 +451,7 @@ fun PlaylistDetailScreen(
                 }
             }
 
-            if (songs.isNotEmpty()) {
+            if (localSongs.isNotEmpty()) {
                 ExtendedFloatingActionButton(
                     onClick = onAddSongs,
                     icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
