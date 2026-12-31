@@ -1,12 +1,21 @@
 package com.kerneltweakers.simplemusicplayer.ui.screens
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -98,6 +107,53 @@ fun PlaylistDetailScreen(
     LaunchedEffect(songs, draggingSongId) {
         if (draggingSongId == null) {
             localSongs = songs
+        }
+    }
+
+    fun startDrag(songId: Long) {
+        draggingSongId = songId
+        draggingOffsetY = 0f
+        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+    }
+
+    fun finishDrag() {
+        if (draggingSongId == null) return
+        val finalIds = localSongs.map { it.id }
+        draggingSongId = null
+        draggingOffsetY = 0f
+        onReorderSongs(finalIds)
+    }
+
+    fun updateDrag(songId: Long, deltaY: Float) {
+        draggingOffsetY += deltaY
+
+        val visible = listState.layoutInfo.visibleItemsInfo
+        val currentInfo = visible.firstOrNull { it.key == songId } ?: return
+        val currentIndex = localSongs.indexOfFirst { it.id == songId }
+        if (currentIndex == -1) return
+
+        val draggedCenterY = currentInfo.offset + currentInfo.size / 2f + draggingOffsetY
+
+        if (draggingOffsetY > 0f && currentIndex < localSongs.lastIndex) {
+            val nextInfo = visible.firstOrNull { it.index == currentIndex + 1 }
+            if (nextInfo != null && draggedCenterY > nextInfo.offset + nextInfo.size / 2f) {
+                localSongs = localSongs.toMutableList().apply {
+                    val item = removeAt(currentIndex)
+                    add(currentIndex + 1, item)
+                }
+                draggingOffsetY -= (nextInfo.offset - currentInfo.offset)
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
+        } else if (draggingOffsetY < 0f && currentIndex > 0) {
+            val prevInfo = visible.firstOrNull { it.index == currentIndex - 1 }
+            if (prevInfo != null && draggedCenterY < prevInfo.offset + prevInfo.size / 2f) {
+                localSongs = localSongs.toMutableList().apply {
+                    val item = removeAt(currentIndex)
+                    add(currentIndex - 1, item)
+                }
+                draggingOffsetY += (currentInfo.offset - prevInfo.offset)
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            }
         }
     }
 
@@ -293,6 +349,8 @@ fun PlaylistDetailScreen(
                         ) { _, song ->
                             val isCurrent = song.id == currentSongId
                             val isDragging = song.id == draggingSongId
+                            val hoverInteractionSource = remember(song.id) { MutableInteractionSource() }
+                            val isHovered by hoverInteractionSource.collectIsHoveredAsState()
 
                             val containerColor by animateColorAsState(
                                 targetValue = when {
@@ -323,8 +381,20 @@ fun PlaylistDetailScreen(
 
                             Surface(
                                 modifier = itemModifier
+                                    .hoverable(interactionSource = hoverInteractionSource)
                                     .clip(RoundedCornerShape(20.dp))
-                                    .clickable(enabled = draggingSongId == null) { onSongClick(song) },
+                                    .clickable(enabled = draggingSongId == null) { onSongClick(song) }
+                                    .pointerInput(song.id) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = { startDrag(song.id) },
+                                            onDragEnd = { finishDrag() },
+                                            onDragCancel = { finishDrag() },
+                                            onDrag = { change, dragAmount ->
+                                                change.consume()
+                                                updateDrag(song.id, dragAmount.y)
+                                            },
+                                        )
+                                    },
                                 color = containerColor,
                                 shadowElevation = elevation,
                                 shape = RoundedCornerShape(20.dp),
@@ -332,86 +402,39 @@ fun PlaylistDetailScreen(
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(start = 4.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
+                                        .padding(start = 12.dp, end = 4.dp, top = 10.dp, bottom = 10.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(40.dp)
-                                            .pointerInput(song.id) {
-                                                detectDragGestures(
-                                                    onDragStart = {
-                                                        draggingSongId = song.id
-                                                        draggingOffsetY = 0f
-                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                    },
-                                                    onDragEnd = {
-                                                        val finalIds = localSongs.map { it.id }
-                                                        draggingSongId = null
-                                                        draggingOffsetY = 0f
-                                                        onReorderSongs(finalIds)
-                                                    },
-                                                    onDragCancel = {
-                                                        val finalIds = localSongs.map { it.id }
-                                                        draggingSongId = null
-                                                        draggingOffsetY = 0f
-                                                        onReorderSongs(finalIds)
-                                                    },
-                                                    onDrag = { change, dragAmount ->
-                                                        change.consume()
-                                                        draggingOffsetY += dragAmount.y
-
-                                                        val visible = listState.layoutInfo.visibleItemsInfo
-                                                        val currentInfo = visible.firstOrNull { it.key == song.id }
-                                                            ?: return@detectDragGestures
-                                                        val currentIndex = localSongs.indexOfFirst { it.id == song.id }
-                                                        if (currentIndex == -1) return@detectDragGestures
-
-                                                        val draggedCenterY =
-                                                            currentInfo.offset + currentInfo.size / 2f + draggingOffsetY
-
-                                                        if (draggingOffsetY > 0f && currentIndex < localSongs.lastIndex) {
-                                                            val nextInfo = visible.firstOrNull { it.index == currentIndex + 1 }
-                                                            if (nextInfo != null &&
-                                                                draggedCenterY > nextInfo.offset + nextInfo.size / 2f
-                                                            ) {
-                                                                localSongs = localSongs.toMutableList().apply {
-                                                                    val item = removeAt(currentIndex)
-                                                                    add(currentIndex + 1, item)
-                                                                }
-                                                                draggingOffsetY -= (nextInfo.offset - currentInfo.offset)
-                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                            }
-                                                        } else if (draggingOffsetY < 0f && currentIndex > 0) {
-                                                            val prevInfo = visible.firstOrNull { it.index == currentIndex - 1 }
-                                                            if (prevInfo != null &&
-                                                                draggedCenterY < prevInfo.offset + prevInfo.size / 2f
-                                                            ) {
-                                                                localSongs = localSongs.toMutableList().apply {
-                                                                    val item = removeAt(currentIndex)
-                                                                    add(currentIndex - 1, item)
-                                                                }
-                                                                draggingOffsetY += (currentInfo.offset - prevInfo.offset)
-                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                            }
-                                                        }
-                                                    },
-                                                )
-                                            },
-                                        contentAlignment = Alignment.Center,
+                                    // Visible only on desktop/pointer hover; always hidden on touch mobile
+                                    AnimatedVisibility(
+                                        visible = isHovered,
+                                        enter = fadeIn() + expandHorizontally(),
+                                        exit = fadeOut() + shrinkHorizontally(),
                                     ) {
-                                        Icon(
-                                            imageVector = Icons.Rounded.DragHandle,
-                                            contentDescription = "Reorder song",
-                                            tint = if (isDragging) {
-                                                MaterialTheme.colorScheme.primary
-                                            } else {
-                                                MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f)
-                                            },
-                                        )
+                                        Box(
+                                            modifier = Modifier
+                                                .padding(end = 6.dp)
+                                                .size(32.dp)
+                                                .pointerInput(song.id) {
+                                                    detectDragGestures(
+                                                        onDragStart = { startDrag(song.id) },
+                                                        onDragEnd = { finishDrag() },
+                                                        onDragCancel = { finishDrag() },
+                                                        onDrag = { change, dragAmount ->
+                                                            change.consume()
+                                                            updateDrag(song.id, dragAmount.y)
+                                                        },
+                                                    )
+                                                },
+                                            contentAlignment = Alignment.Center,
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.DragHandle,
+                                                contentDescription = "Reorder song",
+                                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                            )
+                                        }
                                     }
-
-                                    Spacer(modifier = Modifier.width(4.dp))
 
                                     AlbumArtwork(
                                         albumArtUri = song.albumArtUri,
